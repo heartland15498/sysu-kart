@@ -20,3 +20,9 @@
 
 [Three.js](https://threejs.org/) 采用 MIT 许可，见 [THREE-LICENSE.txt](THREE-LICENSE.txt)。构建工具为 esbuild，浏览器验收使用 Playwright Core。
 
+
+## 地标造型参考
+
+- 中山大学文献与文化遗产管理部的[怀士堂建筑介绍](https://wgb.sysu.edu.cn/article/194)和[马丁堂、惺亭介绍](https://wgb.sysu.edu.cn/article/203)。
+- [南校园建筑照片](https://news.ifeng.com/c/8eSFifK7Elr)用于确认怀士堂入口、双塔山墙和窗格比例。游戏内建筑由几何体、手写网格和程序化纹理构成。
+- 仓库展示图和预览片段均为本游戏运行画面。预览由测试驾驶输入生成，剪辑了不同赛道和不同圈次的片段。
