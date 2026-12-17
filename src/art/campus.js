@@ -1,5 +1,5 @@
 import * as T from 'three';
-import { group, mesh, block, egg, beam, drum, panel, paint, TAU, polygon, stamps, bakeSolids, label } from './primitives.js';
+import { group, mesh, block, paint, TAU, polygon, stamps, bakeSolids } from './primitives.js';
 import { grassMaterial, facadeMap, waterMaterial } from './surfaces.js';
 import { landmarks } from './landmarks.js';
 import { randomSource } from '../course.js';
@@ -108,10 +108,13 @@ export function campus(scene, data, course) {
       add('box', tone, (x + u) / 2, width === 5.7 ? -0.133 : -0.149, (z + v) / 2, width, 0.19, length + 0.36, Math.atan2(x - u, z - v));
     }
   }
-  // Lawn and stadium markings.
+  // Lawn and stadium markings. Keep the texture in world coordinates across adjoining fields.
+  const turf = lawn.material.map.clone();
+  turf.repeat.set(1 / 14,1 / 14);
+  const fieldMaterials = [paint(turf,0,{color:0xf7ffc1}),paint(turf,0,{color:0xc0ebc2})];
   for (const [j, p] of data.greenAndSport.entries()) {
     if (!p.length || !near(...p[0])) continue;
-    const surf = polygon(root, p, -0.103, j % 3 ? 0x8dbc4e : 0x98c65c);
+    const surf = polygon(root, p, -0.103, fieldMaterials[j % 3 ? 0 : 1]);
     surf.receiveShadow = true;
   }
   const field = group(root, 303, 0, 236, -0.096);
@@ -158,6 +161,13 @@ export function campus(scene, data, course) {
   }
   function banyan(x, z, height, blossom) {
     const trunk = Math.max(0.29, height * 0.049);
+    const canopy = (shape, color, u, y, v, w, h, d, yaw, pitch = 0, roll = 0) => {
+      // Keep the underside above the high chase camera wherever a crown overhangs the road.
+      const radius = Math.max(w,h,d);
+      const nearRoad = within(u,v) < radius + 4.65;
+      const lift = nearRoad ? Math.max(0, 5.87 + radius - y) : 0;
+      add(shape, color, u, y + lift, v, w, h, d, yaw, pitch, roll);
+    };
     add('stem', 0x73523b, x, height * 0.241, z, trunk, height * 0.514, trunk);
     const palette = blossom ? [0xdb4c31,0xf46f41,0xee7046,0xff9354,0xfdc158] :
       (rand() > 0.5 ? [0x206449,0x3f823b,0x65a634,0x9bc540,0x9cc949] : [0x1b6052,0x267345,0x468f46,0x6aac41,0x91bf42]);
@@ -174,8 +184,8 @@ export function campus(scene, data, course) {
       const y = i < 7 ? 0.603 : i < 12 ? 0.81 : 0.94;
       const r = height * (0.202 + rand() * 0.147);
       const u = x + Math.sin(a) * height * ring, v = z + Math.cos(a) * height * ring;
-      add('leaf', palette[Math.min(4, Math.floor(i / 4 + rand()))], u, height * (y + rand() * 0.11), v, r, r * 0.78, r * 1.02, a, 0, rand() - 0.5);
-      if (i < 7) add('ball', palette[i % 3 + 1], u + Math.sin(a) * r * 0.8, height * y, v + Math.cos(a) * r * 0.8, r * 0.52, r * 0.47, r * 0.57, a);
+      canopy('leaf', palette[Math.min(4, Math.floor(i / 4 + rand()))], u, height * (y + rand() * 0.11), v, r, r * 0.78, r * 1.02, a, 0, rand() - 0.5);
+      if (i < 7) canopy('ball', palette[i % 3 + 1], u + Math.sin(a) * r * 0.8, height * y, v + Math.cos(a) * r * 0.8, r * 0.52, r * 0.47, r * 0.57, a);
     }
   }
   const clear = (x, z) => !data.water.some(p => inside(p, x, z)) && !data.buildings.some(p => inside(p, x, z));
@@ -184,6 +194,7 @@ export function campus(scene, data, course) {
     if (within(x,z) < 14.5 || !clear(x,z)) continue;
     if (z < 232 && z > -290 && Math.abs(x + z * 0.199 - 10) < 42) continue;
     if (x > 204 && x < 400 && z > 82) continue;
+    if (x > 386 && x < 555 && z > 64 && z < 224) continue;
     banyan(x, z, 8.6 + rand() * 9.7, rand() < 0.045);
   }
   let row = 0;
@@ -193,6 +204,9 @@ export function campus(scene, data, course) {
       if (Math.abs(x + z * 0.191 - 10) < 19 && z > 78 && z < 209) continue;
       if (within(x, z) < 7.7 || !clear(x, z)) continue;
       if (Math.hypot(x - 17, z + 35) < 10) continue;
+      // Preserve the sightline over the lake and along the final approach to the gate.
+      if (!low && s > 948 && s < 1338 && side < 0) continue;
+      if (s > course.length - 22 || s < 14) continue;
       if ((Math.abs(x + z * 0.19 - 10) < 27 && z < 165 && z > -268) || row % 9 === 3) {
         palm(x,z,8 + rand() * 4);
       } else if (rand() < 0.82) banyan(x,z,7.65 + rand() * 4.4, row % 11 === 5);

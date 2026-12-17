@@ -11,7 +11,8 @@ function racer(id, slot, human) {
     id, slot, human, rank: slot + 1,
     s: -6 - Math.floor(slot / 2) * 4.8, d: slot % 2 ? 1.55 : -1.55,
     speed: 0, slide: 0, wheel: 0, turn: 0, drift: 0, charge: 0, draft: 0,
-    item: null, wait: 0, finish: null, laps: [], startTime: 0,
+    item: null, wait: 0, finish: null, laps: [],
+    altitude: 0, vertical: 0, pitch: 0, landing: 0, airborne: false,
     boost: 0, shield: 0, hit: 0, immune: 0, impact: 0, padLock: 0, wave: 0, draftRest: 0,
   };
 }
@@ -167,7 +168,32 @@ export function createRace(course, driver = 0, mode = 'cup', seed = 1947) {
     k.s += k.speed * dt / limit(1 - curvature * k.d, 0.79, 1.21);
     k.wheel = mod(k.wheel + k.speed * dt / 0.325, 2 * Math.PI);
     if (k.finish !== null) return;
-    if (old < 0 && k.s >= 0) k.startTime = time;
+    // Move up the wedge, launch from its lip, then let gravity handle the free flight.
+    k.landing = Math.max(0,k.landing - dt);
+    if (k.airborne) {
+      k.vertical -= 17 * dt;
+      k.altitude += k.vertical * dt;
+      k.pitch = decay(k.pitch,limit(-k.vertical * 0.022,-0.13,0.135),9,dt);
+      if (k.altitude <= 0) {
+        k.landing = 0.23; k.vertical = 0; k.altitude = 0; k.airborne = false;
+      }
+    } else {
+      let ramp = 0;
+      for (const [s,offset,raised] of course.pads) {
+        if (!raised) continue;
+        const at = delta(k.s,s), side = Math.abs(k.d-offset);
+        if (at < -2.52 || at > 3.04 || side > 1.94) continue;
+        const edge = limit((1.94 - side) / 0.44,0,1);
+        ramp = limit((at + 2.52) / 5,0,1) * 0.59 * edge;
+        if (at >= 2.47 && delta(old,s) < 2.47 && k.speed > 8 && edge > 0.3) {
+          k.airborne = true;
+          k.vertical = 0.137 * k.speed * edge;
+          if (human) emit('boost','飞跃！',0.7);
+        }
+      }
+      k.altitude = ramp;
+      k.pitch = decay(k.pitch,ramp > 0 ? -0.115 : 0,23,dt);
+    }
     if (k.s >= (k.laps.length + 1) * course.length) {
       const crossed = time - dt * (k.s - (k.laps.length + 1) * course.length) / (k.s - old);
       k.laps.push(crossed - (k.lastLap || 0));
@@ -241,7 +267,7 @@ export function createRace(course, driver = 0, mode = 'cup', seed = 1947) {
     for (let i = 0; i < grid.length; i++) {
       for (let j = i + 1; j < grid.length; j++) {
         const a = grid[i], b = grid[j];
-        if (a.finish !== null || b.finish !== null) continue;
+        if (a.finish !== null || b.finish !== null || Math.abs(a.altitude - b.altitude) > 0.8) continue;
         const separation = Math.abs(delta(a.s, b.s));
         const gap = Math.abs(a.d - b.d);
         if (separation >= 2.1 || gap >= 1.66) continue;

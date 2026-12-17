@@ -1,5 +1,5 @@
 import * as T from 'three';
-import { group, block, egg, beam, drum, pipe, mesh, paint, bakeSolids, TAU } from './primitives.js';
+import { group, block, egg, pipe, mesh, paint, bakeSolids } from './primitives.js';
 
 const warm = 0x48202a;
 const black = 0x241d2a;

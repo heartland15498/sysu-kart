@@ -1,5 +1,6 @@
 node_modules/
 dist/
+/中大飞车.html
 artifacts/
 test-results/
 .playwright/

@@ -1,13 +1,13 @@
 import * as T from 'three';
 import { drivers } from './config.js';
-import { blend, limit, decay, randomSource } from './course.js';
+import { limit, decay, randomSource } from './course.js';
 import { ghostAt } from './race.js';
 import { campus } from './art/campus.js';
 import { daylight } from './art/sky.js';
 import { kart } from './art/kart.js';
 import { racetrack } from './art/track.js';
 import { petals, pickups, sparks } from './art/effects.js';
-import { group, mesh, block, egg, decal, canvasMap, stamps, disposeTree, vector, TAU } from './art/primitives.js';
+import { group, decal, canvasMap, stamps, disposeTree, TAU } from './art/primitives.js';
 
 function gridSquare(scene) {
   const plinth = group(scene, -17.33, 0, 134.5, -0.155);
@@ -113,7 +113,7 @@ export function createView(canvas, map, courses, initialQuality) {
   }
   function cull(x,z) {
     if ((focusX-x)**2 + (focusZ-z)**2 < 64) return;
-    const radius = quality ? 281 : 158;
+    const radius = quality ? 246 : 142;
     for (const entry of nearby) {
       entry.node.visible = (entry.x-x)**2 + (entry.z-z)**2 < (radius + entry.radius) ** 2;
     }
@@ -155,15 +155,15 @@ export function createView(canvas, map, courses, initialQuality) {
     drawSparks = sparks(stage,course);
     frameNo = 0;
   }
-  function menuCamera(t, slim) {
+  function menuCamera(t) {
     const aspect = camera.aspect;
     const mobile = aspect < 0.94;
-    const wide = Math.max(0, aspect - 1.3);
+    // Keep the UI clear of the vehicle in both portrait and landscape.
     const pos = showroom.position;
     const scale = mobile ? Math.max(1, 0.65 / aspect) : Math.max(1,1.3 / aspect);
     const arc = t * 0.33;
     const yaw = -0.154 + 0.048 * Math.sin(arc);
-    const radius = (mobile ? 5.4 : 5.05) * scale;
+    const radius = (mobile ? 5.4 : 5.25) * scale;
     const offset = mobile ? 0 : (0.65 + 0.28 * aspect) * scale;
     const lookHeight = mobile ? 1.21 : 1.39;
     target.set(pos.x + offset * Math.cos(yaw), lookHeight, pos.z - offset * Math.sin(yaw));
@@ -181,27 +181,33 @@ export function createView(canvas, map, courses, initialQuality) {
     const portrait = camera.aspect < 0.94;
     const pre = limit((race.countdown - 0.35) / 2.65, 0, 1);
     const mode = cameraMode;
-    const distance = [5.76,8.23,3.12][mode] + pre * 2.72;
+    const distance = [5.76,8.23,3.12][mode] + pre * 2.72 + (portrait ? 0.86 : 0);
     const side = mode === 2 ? -1.27 : 0;
-    const behind = course.sample(k.s - distance, k.d * (mode === 2 ? 0.91 : 0.75) + side);
+    const offset = limit(k.d * (mode === 2 ? 0.82 : 0.75) + side,-3.94,3.94);
+    const behind = course.sample(k.s - distance, offset);
     const front = course.sample(k.s + (mode === 2 ? 5.8 : 7.7) + k.speed * 0.068, k.d * 0.74 + side * 0.32);
     const baseFov = portrait ? 79 : [62,55,73][mode];
     const fov = baseFov + k.speed * 0.12 + (k.boost > 0 ? 6.2 : 0);
     if (frameNo < 1) camera.fov = fov;
     camera.fov = decay(camera.fov, fov, 6,dt);
     camera.clearViewOffset();
-    const rise = [3.06,5.28,0.89][mode] + pre * 1.41;
+    // The high camera ducks before crossing the start gantry (bottom of lights at 4.45 m).
+    const gantry = Math.max(0, 1 - Math.abs(race.delta(k.s - distance,0)) / 14);
+    const duck = mode === 1 ? gantry * gantry * (3 - 2 * gantry) * 1.62 : 0;
+    const rise = [3.06,5.28,0.89][mode] + pre * 1.41 - duck;
     const bump = k.impact * 0.087 * Math.sin(timer * 96);
-    camera.position.set(behind.x,rise + bump,behind.z);
-    camera.lookAt(front.x,mode === 2 ? 0.72 : 0.56,front.z);
+    camera.position.set(behind.x,rise + bump + k.altitude * 0.56,behind.z);
+    camera.lookAt(front.x,(mode === 2 ? 0.72 : 0.56) + k.altitude * 0.37,front.z);
     camera.rotateZ(-k.turn * 0.022 - k.drift * 0.019);
-    if (portrait) camera.setViewOffset(width,height,0,-height * 0.025,width,height);
+    if (portrait) camera.setViewOffset(width,height,0,height * 0.042,width,height);
     sunCenter.set(a.x + a.tx * 11, 0, a.z + a.tz * 11);
     for (let i = 0; i < racers.length; i++) {
       const car = racers[i], state = race.grid[i];
       const gap = race.delta(k.s,state.s);
-      const blocked = gap > 0.94 && gap < distance + 1.2 && Math.abs(state.d - k.d - side) < 1.87;
-      car.root.visible = state.human || (Math.abs(gap) < 168 && !blocked && state.finish === null);
+      const inFrame = gap > 1.45 && gap < distance + 1.28;
+      const nearCamera = Math.abs(state.d - offset) < (mode === 2 ? 2.66 : 2.24);
+      const blocked = inFrame && (nearCamera || gap > distance * 0.62);
+      car.root.visible = state.human || (Math.abs(gap) < (quality ? 168 : 116) && !blocked && state.finish === null);
       if (!car.root.visible) continue;
       const p = course.sample(state.s,state.d);
       car.root.position.set(p.x, 0.017, p.z);
@@ -236,6 +242,7 @@ export function createView(canvas, map, courses, initialQuality) {
   resize();
   return { resize, show, start, render, setQuality,
     switchCamera() { cameraMode = (cameraMode + 1) % 3; return cameraMode; },
+    environment: () => ({ course, campus:art.root, track:road.root, camera }),
     stats: () => ({ ...renderer.info.render, ...renderer.info.memory }),
   };
 }

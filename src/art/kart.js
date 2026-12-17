@@ -1,5 +1,5 @@
 import * as T from 'three';
-import { group, block, egg, drum, mesh, beam, pipe, paint, bakeSolids, label, panel, canvasMap, decal, TAU } from './primitives.js';
+import { group, block, egg, drum, mesh, beam, pipe, paint, bakeSolids, panel, canvasMap, decal, TAU } from './primitives.js';
 import { softSpot } from './surfaces.js';
 import { catDriver } from './cats.js';
 
@@ -53,7 +53,7 @@ function plate(parent, digits, x, y, z, w, h, angle, bend) {
 }
 
 export function kart(parent, def, number, detailed = true) {
-  const root = group(parent), chassis = group(root), fixed = group(chassis);
+  const root = group(parent), suspension = group(root), chassis = group(suspension), fixed = group(chassis);
   const body = paint(def.paint, 48), enamel = paint(white, 32), trim = paint(gold, 44);
   const numbers = String(number).padStart(2, '0');
   const wheels = [], jets = [];
@@ -67,7 +67,7 @@ export function kart(parent, def, number, detailed = true) {
   block(fixed, body, 0, 0.59, 0.689, 0.95, 0.434, 0.843, 0.193).rotation.x = 0.195;
   block(fixed, trim, 0, 0.809, 0.69, 0.22, 0.021, 0.547, 0.009).rotation.x = 0.195;
   for (const side of [-1,1]) {
-    for (const z of [0.675,-0.662]) wheels.push(wheel(root, side * 0.806, z, detailed, def.paint));
+    for (const z of [0.675,-0.662]) wheels.push(wheel(suspension, side * 0.806, z, detailed, def.paint));
     block(fixed, enamel, 0.164 * side, 0.812, 0.689, 0.048, 0.022, 0.57, 0.009).rotation.x = 0.195;
     block(fixed, body, 0.669 * side, 0.488, -0.047, 0.324, 0.488, 0.921, 0.122);
     block(fixed, trim, 0.829 * side, 0.456, 0, 0.027, 0.083, 0.746, 0.013);
@@ -124,7 +124,11 @@ export function kart(parent, def, number, detailed = true) {
   function update(k, time, idle = false, victory = false) {
     const turn = k.turn || 0, v = k.speed || 0;
     chassis.rotation.z = turn * 0.043 + Math.sin(time * 15.1) * 0.005 * (v / 30);
-    chassis.position.y = Math.sin(time * 22) * (idle ? 0.003 : 0.003 + 0.012 * v / 32);
+    const rebound = k.landing ? -Math.sin(k.landing / 0.23 * 2 * Math.PI) * k.landing * 0.34 : 0;
+    suspension.position.y = k.altitude || 0;
+    suspension.rotation.x = k.pitch || 0;
+    contact.material.opacity = 1 - Math.min(0.72,suspension.position.y * 0.39);
+    chassis.position.y = Math.sin(time * 22) * (idle ? 0.003 : 0.003 + 0.012 * v / 32) + rebound;
     chassis.rotation.x = k.boost > 0 ? -0.053 : 0;
     driver.update(time, turn, k.boost > 0, idle, victory);
     wheels.forEach(w => {

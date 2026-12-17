@@ -17,7 +17,7 @@ const courses = tracks.map((_, i) => makeCourse(data,i));
 const sound = mixer(prefs.audio);
 let view, game, overlay;
 let track = 0, driver = 0, mode = 'cup', state = 'loading';
-let last = 0, debt = 0, frameId = null, restoreFocus;
+let last = 0, debt = 0, menuDt = 0, restoreFocus;
 const input = controls(() => state === 'racing', command);
 
 function saveSettings() {
@@ -61,7 +61,7 @@ function home() {
   updateHome();
 }
 function dialog(title, body, actions) {
-  restoreFocus = document.activeElement;
+  if ($('overlay').hidden) restoreFocus = document.activeElement;
   input.clear();
   sound.engine(null);
   $('dialog').innerHTML = '<h2 id="dialogTitle">' + title + '</h2>' + body;
@@ -105,11 +105,13 @@ function resume() {
 }
 function finish() {
   state = 'finished';
+  const before = getRecord(game.course,game.mode);
   const result = finishRecord(game);
   const title = mode === 'time' ? '计时完成' : game.player.rank === 1 ? '冠军！' : '第 ' + game.player.rank + ' 名';
   const splits = game.player.laps.map((t, i) => '<tr><th>第 ' + (i+1) + ' 圈</th><td>' + clockText(t) + '</td></tr>').join('');
-  const badge = result === 'new' ? '<b class="medal">刷新个人最佳</b>' : result === 'unavailable' ?
-    '浏览器存储不可用，本次未保存' : '个人最佳　' + clockText(getRecord(game.course,game.mode)?.time);
+  const improvement = before && result === 'new' ? '　快了 ' + (before.time - game.elapsed).toFixed(2) + ' 秒' : '';
+  const badge = result === 'new' ? '<b class="medal">刷新个人最佳' + improvement + '</b>' : result === 'unavailable' ?
+    '浏览器存储不可用，本次未保存' : '个人最佳　' + clockText(before?.time);
   dialog(title,
     '<p>' + game.course.title + '　·　' + drivers[driver].name + '</p>' +
     '<p class="resultTime">' + clockText(game.elapsed) + '</p><p>' + badge + '</p><table>' + splits + '</table>',
@@ -145,7 +147,7 @@ function help() {
   dialog('怎么玩', '<table>' +
     [['加速 / 刹车','W / S　或　↑ / ↓'],['左右转向','A / D　或　← / →'],['漂移','方向键 + 空格'],['使用道具','E'],['切换视角','C'],['暂停 / 静音','Esc / M']].map(([a,b])=>'<tr><th>' + a + '</th><td>' + b + '</td></tr>').join('') +
     '</table><p>倒数到 1 再按油门可加速起步。赛车会沿路线辅助转向，入弯要压住方向。漂移条变蓝或橙色时松开，就能加速出弯。</p>' +
-    '<p>跟在前车后面可借尾流超车。撞问号箱拾取汽水、花盾、纸飞机或下课铃。计时赛保留加速带，关闭道具和对手。</p>' +
+    '<p>贴近前车可借尾流超车。绿色箭头加速，橙色跳台飞跃。撞问号箱拾取道具，按 E 使用。计时赛保留加速带和跳台，关闭道具与对手。</p>' +
     '<p class="small">触屏可在设置里开启自动油门，点道具图标即可使用。选车时可用左右键切赛道，上下键切车手，回车开始。</p>',[['知道了',returnMenu]]);
 }
 function credits() {
@@ -189,7 +191,11 @@ function command(key, event) {
     else if (state !== 'home') returnMenu();
     return true;
   }
-  if (key === 'KeyM') { toggleAudio(); return true; }
+  if (key === 'KeyM') {
+    toggleAudio();
+    if (state === 'settings' || state === 'options') settings(state === 'options');
+    return true;
+  }
   if (key === 'KeyF') { fullscreen(); return true; }
   if (state === 'racing') {
     if (key === 'KeyC') camera();
@@ -231,7 +237,10 @@ function bind() {
   $('item').onclick = () => { if (state === 'racing') game.use(); };
   window.addEventListener('blur',()=>{input.clear();pause();});
   document.addEventListener('visibilitychange',()=>{if (document.hidden) pause();last = performance.now();});
-  window.addEventListener('resize',()=>{view.resize(); if(state === 'paused' || state === 'options' || state === 'finished') view.render(game,0);});
+  window.addEventListener('resize',()=>{
+    view.resize();
+    if (state !== 'racing' && state !== 'home') view.render(game,0);
+  });
   $('world').addEventListener('webglcontextlost',e=>{
     e.preventDefault(); pause();
     $('progress').textContent = '图形设备已暂停，正在尝试恢复…'; show('loader',true);
@@ -255,8 +264,12 @@ function frame(t) {
     sound.engine(game.player); overlay.tick(dt);
     view.render(game,dt);
     if (game.ended) finish();
-  } else if (state === 'home') view.render(null,dt);
-  frameId = requestAnimationFrame(frame);
+  } else if (state === 'home') {
+    // The stationary preview does not need to drive a high refresh display at full rate.
+    menuDt += dt;
+    if (menuDt >= 1 / 36) { view.render(null,menuDt); menuDt = 0; }
+  }
+  requestAnimationFrame(frame);
 }
 function boot() {
   try {
@@ -267,10 +280,11 @@ function boot() {
     view.render(null,0);
     show('loader',false);
     last = performance.now();
-    frameId = requestAnimationFrame(frame);
+    requestAnimationFrame(frame);
     if (typeof __TEST_BUILD__ !== 'undefined' && __TEST_BUILD__) {
       window.driveTest = {
         get state(){ return state; }, get race(){ return game; }, get selected(){ return [track,driver,mode]; },
+        get environment(){ return view.environment(); },
         stats:view.stats,
         advance(seconds, keys) { if(state==='racing') for(let i=0;i<seconds*120 && !game.ended;i++)game.step(keys); },
         preview(s, off = 0) {

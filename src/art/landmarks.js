@@ -1,6 +1,6 @@
 import * as T from 'three';
 import { randomSource } from '../course.js';
-import { group, block, drum, egg, beam, mesh, triangles, panel, canvasMap, label, paint, TAU } from './primitives.js';
+import { group, block, drum, egg, beam, mesh, triangles, panel, canvasMap, label } from './primitives.js';
 
 const brick = 0xbb5338, terra = 0xd9774c, red = 0x993c2c, cream = 0xffedc5;
 const trim = 0xf3ce99, tile = 0x246b60, tileLight = 0x459385, dark = 0x172f37, glass = 0x345763;

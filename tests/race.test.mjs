@@ -108,3 +108,18 @@ test('计时格式', () => {
   assert.equal(clockText(0), '00:00.00');
 });
 
+
+test('橙色跳台按速度起跳并落回路面', () => {
+  const r = createRace(courses[0],0,'time'), p = r.player;
+  for (let i = 0; i < 360; i++) r.step({});
+  const [s,d] = r.course.pads.find(([, , raised]) => raised);
+  p.s = s - 4; p.d = d; p.speed = 30;
+  let peak = 0;
+  for (let i = 0; i < 180; i++) {
+    r.step(gas); peak = Math.max(peak, p.altitude);
+    assert.ok(p.altitude >= 0);
+  }
+  assert.ok(peak > 0.85 && peak < 1.9);
+  assert.equal(p.airborne,false);
+  assert.equal(p.altitude,0);
+});

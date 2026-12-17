@@ -14,7 +14,7 @@ const [template, css, license, bundle] = await Promise.all([
 const html = template.replace('/*STYLE*/', () => css)
   .replace('/*GAME*/', () => bundle.outputFiles[0].text.replace(/<\/script/gi, '<\\/script'))
   .replace('</body>', () => '<script type="text/plain" id="threeLicense">' + license + '</script>\n</body>');
-const targets = testing ? ['artifacts/qa.html'] : ['dist/index.html','dist/中大飞车.html'];
+const targets = testing ? ['artifacts/qa.html'] : ['dist/index.html','dist/中大飞车.html','中大飞车.html'];
 await mkdir(testing ? 'artifacts' : 'dist', { recursive: true });
 await Promise.all(targets.map(name => writeFile(name, html)));
 console.log(targets.at(-1) + ' · ' + (Buffer.byteLength(html) / 1024).toFixed(1) + ' KiB');

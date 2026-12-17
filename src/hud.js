@@ -63,6 +63,7 @@ export function hud(race) {
   $('rank').classList.toggle('time', time);
   show('item',!time);
   display('notice',''); display('count','');
+  show('startHint',false);
   function notify(text, duration = 1) {
     if (!text) return;
     flash = duration;
@@ -70,6 +71,13 @@ export function hud(race) {
   }
   function tick(dt) {
     const player = race.player;
+    const touch = document.body.classList.contains('touch');
+    const waiting = race.countdown === 0 && race.elapsed > 1 && player.s < 0 && player.speed < 0.1;
+    show('startHint',race.countdown > 0 || waiting);
+    if (race.countdown > 0 || waiting) {
+      const hint = touch ? '按住方向和漂移，松开加速' : 'W 加速　A / D 转向　空格漂移';
+      display('startHint', waiting ? (touch ? '按住油门出发' : '按住 W 或 ↑ 出发') : hint);
+    }
     if (lastRank !== player.rank) {
       lastRank = player.rank;
       $('rank').innerHTML = time ? '计时赛' : player.rank + '<span> / ' + race.grid.length + '</span>';

@@ -1,7 +1,6 @@
 import * as T from 'three';
-import { group, block, mesh, panel, decal, label, triangles, canvasMap, paint, stamps, bakeSolids, TAU } from './primitives.js';
+import { group, block, mesh, panel, decal, label, triangles, canvasMap, stamps, bakeSolids } from './primitives.js';
 import { pavingMaterial } from './surfaces.js';
-import { limit } from '../course.js';
 
 function roadDeck(parent, course) {
   const mat = pavingMaterial();
@@ -145,11 +144,21 @@ export function racetrack(scene, course) {
     panel(sign, label(title, '#125c4a', '#fff7da'), 0, 2.99, 0.083, 3.42, 1.08);
   }
   const mark = paintArrow('#018c92', '#b6ffec', 3);
-  for (const [s, d] of course.pads) {
+  const jumpMark = paintArrow('#ec661a', '#fff7ae', 3);
+  for (const [s, d, raised] of course.pads) {
     const v = course.sample(s,d);
     const g = group(root, v.x, 0, v.z, v.yaw);
-    block(g, 0xffc539, 0, 0.027, 0, 3.47, 0.048, 5.04);
-    const boost = decal(g, mark, 0, 0.061, 0, 3.27, 4.85, Math.PI);
+    if (raised) {
+      for (let j = 0; j < 10; j++) {
+        const h = (j + 0.5) * 0.057;
+        block(g, 0x114c4a, 0, h * 0.5 - 0.014, -2.25 + 0.5 * j, 3.42, h + 0.04, 0.509);
+      }
+      g.position.y = 0.007;
+    }
+    const slab = group(g, 0, raised ? 0.29 : 0, 0);
+    if (raised) slab.rotation.x = -0.114;
+    block(slab, 0xffc539, 0, 0.03, 0, 3.47, 0.054, 5.04);
+    const boost = decal(slab, raised ? jumpMark : mark, 0, 0.065, 0, 3.27, 4.85, Math.PI);
     poles.push(boost);
   }
   finish();

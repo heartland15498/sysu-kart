@@ -1,6 +1,6 @@
 import * as T from 'three';
-import { group, mesh, block, egg, panel, drum, beam, bakeSolids, canvasMap, TAU, label, triangles } from './primitives.js';
-import { randomSource, limit, mod } from '../course.js';
+import { group, mesh, block, panel, canvasMap, triangles } from './primitives.js';
+import { randomSource, mod } from '../course.js';
 
 function collectible(material, sign, parent) {
   const g = group(parent);

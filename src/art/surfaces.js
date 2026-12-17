@@ -1,5 +1,5 @@
 import * as T from 'three';
-import { canvasMap, TAU } from './primitives.js';
+import { canvasMap } from './primitives.js';
 import { randomSource } from '../course.js';
 
 // Tileable campus paving. The texture period is 8 x 8 metres, independent of lap length.
