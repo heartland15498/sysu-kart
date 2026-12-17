@@ -8,19 +8,43 @@ const pickupTable = ['sprint', 'plane', 'bell', 'shield'];
 
 function racer(id, slot, human) {
   return {
-    id, slot, human, rank: slot + 1,
-    s: -6 - Math.floor(slot / 2) * 4.8, d: slot % 2 ? 1.55 : -1.55,
-    speed: 0, slide: 0, wheel: 0, turn: 0, drift: 0, charge: 0, draft: 0,
-    item: null, wait: 0, finish: null, laps: [],
-    altitude: 0, vertical: 0, pitch: 0, landing: 0, airborne: false,
-    boost: 0, shield: 0, hit: 0, immune: 0, impact: 0, padLock: 0, wave: 0, draftRest: 0,
+    id,
+    slot,
+    human,
+    rank: slot + 1,
+    s: -6 - Math.floor(slot / 2) * 4.8,
+    d: slot % 2 ? 1.55 : -1.55,
+    speed: 0,
+    slide: 0,
+    wheel: 0,
+    turn: 0,
+    drift: 0,
+    charge: 0,
+    draft: 0,
+    item: null,
+    wait: 0,
+    finish: null,
+    laps: [],
+    altitude: 0,
+    vertical: 0,
+    pitch: 0,
+    landing: 0,
+    airborne: false,
+    boost: 0,
+    shield: 0,
+    hit: 0,
+    immune: 0,
+    impact: 0,
+    padLock: 0,
+    wave: 0,
+    draftRest: 0,
   };
 }
 
 export function clockText(t) {
   if (!Number.isFinite(t)) return '—';
   const n = Math.floor(Math.max(0, t) * 100);
-  const pair = n => String(n).padStart(2, '0');
+  const pair = (n) => String(n).padStart(2, '0');
   return pair(Math.floor(n / 6000)) + ':' + pair(Math.floor(n / 100) % 60) + '.' + pair(n % 100);
 }
 
@@ -33,14 +57,17 @@ export function createRace(course, driver = 0, mode = 'cup', seed = 1947) {
   const grid = [player];
   if (timeTrial) player.d = 0;
   else {
-    const order = [0, 1, 2, 3, 4, 5].filter(id => id !== driver);
+    const order = [0, 1, 2, 3, 4, 5].filter((id) => id !== driver);
     order.forEach((id, i) => grid.push(racer(id, [0, 3, 2, 1, 5][i], false)));
   }
-  const crates = timeTrial ? [] : course.boxes.flatMap(s => lanes.map(d => ({ s, d, cool: 0 })));
+  const crates = timeTrial ? [] : course.boxes.flatMap((s) => lanes.map((d) => ({ s, d, cool: 0 })));
   const flights = [];
   const events = [];
   const replay = [];
-  let tick = -3 / stepTime, ended = false, time = 0, startHeld = -10;
+  let tick = -3 / stepTime,
+    ended = false,
+    time = 0,
+    startHeld = -10;
   const delta = (a, b) => mod(a - b + course.length / 2, course.length) - course.length / 2;
   const emit = (kind, message = '', duration = 1.05) => events.push({ kind, message, duration, time });
 
@@ -84,7 +111,8 @@ export function createRace(course, driver = 0, mode = 'cup', seed = 1947) {
       if (!count) turbo(k, 0.9, '铃声助推');
     }
     if (type === 'plane') {
-      const target = grid.filter(o => o !== k && o.finish === null && delta(o.s, k.s) > 0)
+      const target = grid
+        .filter((o) => o !== k && o.finish === null && delta(o.s, k.s) > 0)
         .sort((a, b) => delta(a.s, k.s) - delta(b.s, k.s))[0];
       if (target && delta(target.s, k.s) < 145) {
         flights.push({ owner: k, target, s: k.s + 1.1, d: k.d, age: 0 });
@@ -165,37 +193,41 @@ export function createRace(course, driver = 0, mode = 'cup', seed = 1947) {
       k.speed += limit(desired - k.speed, -18 * dt, acceleration * dt);
     }
     const old = k.s;
-    k.s += k.speed * dt / limit(1 - curvature * k.d, 0.79, 1.21);
-    k.wheel = mod(k.wheel + k.speed * dt / 0.325, 2 * Math.PI);
+    k.s += (k.speed * dt) / limit(1 - curvature * k.d, 0.79, 1.21);
+    k.wheel = mod(k.wheel + (k.speed * dt) / 0.325, 2 * Math.PI);
     if (k.finish !== null) return;
     // Move up the wedge, launch from its lip, then let gravity handle the free flight.
-    k.landing = Math.max(0,k.landing - dt);
+    k.landing = Math.max(0, k.landing - dt);
     if (k.airborne) {
       k.vertical -= 17 * dt;
       k.altitude += k.vertical * dt;
-      k.pitch = decay(k.pitch,limit(-k.vertical * 0.022,-0.13,0.135),9,dt);
+      k.pitch = decay(k.pitch, limit(-k.vertical * 0.022, -0.13, 0.135), 9, dt);
       if (k.altitude <= 0) {
-        k.landing = 0.23; k.vertical = 0; k.altitude = 0; k.airborne = false;
+        k.landing = 0.23;
+        k.vertical = 0;
+        k.altitude = 0;
+        k.airborne = false;
       }
     } else {
       let ramp = 0;
-      for (const [s,offset,raised] of course.pads) {
+      for (const [s, offset, raised] of course.pads) {
         if (!raised) continue;
-        const at = delta(k.s,s), side = Math.abs(k.d-offset);
+        const at = delta(k.s, s),
+          side = Math.abs(k.d - offset);
         if (at < -2.52 || at > 3.04 || side > 1.94) continue;
-        const edge = limit((1.94 - side) / 0.44,0,1);
-        ramp = limit((at + 2.52) / 5,0,1) * 0.59 * edge;
-        if (at >= 2.47 && delta(old,s) < 2.47 && k.speed > 8 && edge > 0.3) {
+        const edge = limit((1.94 - side) / 0.44, 0, 1);
+        ramp = limit((at + 2.52) / 5, 0, 1) * 0.59 * edge;
+        if (at >= 2.47 && delta(old, s) < 2.47 && k.speed > 8 && edge > 0.3) {
           k.airborne = true;
           k.vertical = 0.137 * k.speed * edge;
-          if (human) emit('boost','飞跃！',0.7);
+          if (human) emit('boost', '飞跃！', 0.7);
         }
       }
       k.altitude = ramp;
-      k.pitch = decay(k.pitch,ramp > 0 ? -0.115 : 0,23,dt);
+      k.pitch = decay(k.pitch, ramp > 0 ? -0.115 : 0, 23, dt);
     }
     if (k.s >= (k.laps.length + 1) * course.length) {
-      const crossed = time - dt * (k.s - (k.laps.length + 1) * course.length) / (k.s - old);
+      const crossed = time - (dt * (k.s - (k.laps.length + 1) * course.length)) / (k.s - old);
       k.laps.push(crossed - (k.lastLap || 0));
       k.lastLap = crossed;
       if (k.s >= end) k.finish = crossed;
@@ -212,7 +244,9 @@ export function createRace(course, driver = 0, mode = 'cup', seed = 1947) {
     }
     if (timeTrial) return;
     if (human && k.draftRest <= 0) {
-      const following = grid.some(o => o !== k && delta(o.s, k.s) > 2.1 && delta(o.s, k.s) < 12 && Math.abs(k.d - o.d) < 1.55);
+      const following = grid.some(
+        (o) => o !== k && delta(o.s, k.s) > 2.1 && delta(o.s, k.s) < 12 && Math.abs(k.d - o.d) < 1.55
+      );
       k.draft = limit(k.draft + dt * (following ? 1 : -1.5), 0, 1);
       if (k.draft >= 1) {
         turbo(k, 0.9, '尾流超车');
@@ -266,7 +300,8 @@ export function createRace(course, driver = 0, mode = 'cup', seed = 1947) {
     }
     for (let i = 0; i < grid.length; i++) {
       for (let j = i + 1; j < grid.length; j++) {
-        const a = grid[i], b = grid[j];
+        const a = grid[i],
+          b = grid[j];
         if (a.finish !== null || b.finish !== null || Math.abs(a.altitude - b.altitude) > 0.8) continue;
         const separation = Math.abs(delta(a.s, b.s));
         const gap = Math.abs(a.d - b.d);
@@ -280,7 +315,9 @@ export function createRace(course, driver = 0, mode = 'cup', seed = 1947) {
       }
     }
     const order = [...grid].sort((a, b) => (a.finish ?? Infinity) - (b.finish ?? Infinity) || b.s - a.s);
-    order.forEach((k, i) => { k.rank = i + 1; });
+    order.forEach((k, i) => {
+      k.rank = i + 1;
+    });
     if (timeTrial && (tick % 12 === 1 || player.finish !== null) && tick <= 120 * 600) {
       replay.push(Math.round(player.s * 100), Math.round(player.d * 100));
     }
@@ -289,11 +326,31 @@ export function createRace(course, driver = 0, mode = 'cup', seed = 1947) {
       emit('finish');
     }
   }
-  return { course, grid, player, mode, laps, crates, flights, events, replay, use, step, delta,
-    get countdown() { return Math.max(0, -tick * stepTime); },
-    get ended() { return ended; },
-    get elapsed() { return player.finish ?? time; },
-    get lap() { return Math.min(laps, player.laps.length + 1); },
+  return {
+    course,
+    grid,
+    player,
+    mode,
+    laps,
+    crates,
+    flights,
+    events,
+    replay,
+    use,
+    step,
+    delta,
+    get countdown() {
+      return Math.max(0, -tick * stepTime);
+    },
+    get ended() {
+      return ended;
+    },
+    get elapsed() {
+      return player.finish ?? time;
+    },
+    get lap() {
+      return Math.min(laps, player.laps.length + 1);
+    },
   };
 }
 
@@ -304,7 +361,8 @@ export function ghostAt(record, seconds) {
   const i = Math.floor(t) * 2;
   if (i + 3 >= frames.length) return null;
   const u = t - Math.floor(t);
-  return { s: (frames[i] * (1 - u) + frames[i + 2] * u) / 100,
-           d: (frames[i + 1] * (1 - u) + frames[i + 3] * u) / 100 };
+  return {
+    s: (frames[i] * (1 - u) + frames[i + 2] * u) / 100,
+    d: (frames[i + 1] * (1 - u) + frames[i + 3] * u) / 100,
+  };
 }
-

@@ -40,9 +40,16 @@ void main() {
 export function daylight(scene, high) {
   const lightDir = new T.Vector3(-0.47, 0.86, -0.57).normalize();
   const uniforms = { lightDirection: { value: lightDir }, drift: { value: 0 } };
-  const sky = new T.Mesh(new T.SphereGeometry(510, 30, 14), new T.ShaderMaterial({
-    side: T.BackSide, depthWrite: false, vertexShader, fragmentShader, uniforms,
-  }));
+  const sky = new T.Mesh(
+    new T.SphereGeometry(510, 30, 14),
+    new T.ShaderMaterial({
+      side: T.BackSide,
+      depthWrite: false,
+      vertexShader,
+      fragmentShader,
+      uniforms,
+    })
+  );
   sky.renderOrder = -100;
   scene.background = new T.Color(0xb3def1);
   scene.fog = new T.FogExp2(0xc3e1ed, 0.0059);
@@ -74,4 +81,3 @@ export function daylight(scene, high) {
   };
   return { update, sun };
 }
-

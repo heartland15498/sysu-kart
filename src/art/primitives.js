@@ -42,7 +42,8 @@ export function label(text, background = '#103e3b', color = '#fff7d4', w = 512, 
 export function paint(value, shininess = 0, options = {}) {
   if (value.isMaterial) return value;
   const props = value.isTexture ? { map: value } : { color: value };
-  return shininess ? new T.MeshPhongMaterial({ ...props, shininess, specular: 0x424242, ...options })
+  return shininess
+    ? new T.MeshPhongMaterial({ ...props, shininess, specular: 0x424242, ...options })
     : new T.MeshLambertMaterial({ ...props, ...options });
 }
 
@@ -67,17 +68,22 @@ export function drum(parent, color, x, y, z, r, h, count = 20, bottom = r) {
 }
 export function beam(parent, color, a, b, r, end = r, sides = 8) {
   const v = new T.Vector3(...b).sub(new T.Vector3(...a));
-  const center = v.clone().multiplyScalar(0.5).add(new T.Vector3(...a));
+  const center = v
+    .clone()
+    .multiplyScalar(0.5)
+    .add(new T.Vector3(...a));
   const o = drum(parent, color, center.x, center.y, center.z, end, v.length(), sides, r);
   o.quaternion.setFromUnitVectors(new T.Vector3(0, 1, 0), v.normalize());
   return o;
 }
 export function pipe(parent, color, points, r, steps = 12) {
-  const path = new T.CatmullRomCurve3(points.map(a => vector(...a)));
+  const path = new T.CatmullRomCurve3(points.map((a) => vector(...a)));
   return mesh(parent, new T.TubeGeometry(path, steps, r, 8, false), color);
 }
 export function panel(parent, texture, x, y, z, w, h, yaw = 0) {
-  const m = texture.isMaterial ? texture : new T.MeshBasicMaterial({ map: texture, transparent: true, alphaTest: 0.2 });
+  const m = texture.isMaterial
+    ? texture
+    : new T.MeshBasicMaterial({ map: texture, transparent: true, alphaTest: 0.2 });
   const o = mesh(parent, new T.PlaneGeometry(w, h), m, x, y, z);
   o.rotation.y = yaw;
   return o;
@@ -107,14 +113,18 @@ export function polygon(parent, points, y, material) {
 // Bake static solid-colour pieces in cells. Preserve hard normals, UVs and vertex colours.
 // Only the visible neighbourhood then needs to be sent to the GPU.
 export function bakeSolids(parent, size = 90, shadow = true) {
-  const normalMatrix = new T.Matrix3(), inverse = new T.Matrix4();
-  const bins = new Map(), p = new T.Vector3(), n = new T.Vector3();
+  const normalMatrix = new T.Matrix3(),
+    inverse = new T.Matrix4();
+  const bins = new Map(),
+    p = new T.Vector3(),
+    n = new T.Vector3();
   const cells = new T.Group();
   parent.updateWorldMatrix(true, true);
   inverse.copy(parent.matrixWorld).invert();
-  const used = new Set(), materials = new Set();
+  const used = new Set(),
+    materials = new Set();
   const discard = [];
-  parent.traverse(obj => {
+  parent.traverse((obj) => {
     if (!obj.isMesh || obj.isInstancedMesh || obj.userData.live || obj.material.transparent) return;
     const m = obj.material;
     if (!m.isMeshLambertMaterial && !m.isMeshPhongMaterial) return;
@@ -123,10 +133,17 @@ export function bakeSolids(parent, size = 90, shadow = true) {
     const xf = new T.Matrix4().multiplyMatrices(inverse, obj.matrixWorld);
     if (xf.determinant() < 0) return;
     normalMatrix.getNormalMatrix(xf);
-    const cell = size === 0 ? Number(m.isMeshPhongMaterial || 0)
-      : [Math.floor(xf.elements[12] / size), Math.floor(xf.elements[14] / size), m.isMeshPhongMaterial ? 1 : 0].join('/');
+    const cell =
+      size === 0
+        ? Number(m.isMeshPhongMaterial || 0)
+        : [
+            Math.floor(xf.elements[12] / size),
+            Math.floor(xf.elements[14] / size),
+            m.isMeshPhongMaterial ? 1 : 0,
+          ].join('/');
     let buf = bins.get(cell);
-    if (!buf) bins.set(cell, buf = { vertices: [], normals: [], colors: [], index: [], shiny: m.isMeshPhongMaterial });
+    if (!buf)
+      bins.set(cell, (buf = { vertices: [], normals: [], colors: [], index: [], shiny: m.isMeshPhongMaterial }));
     const base = buf.vertices.length / 3;
     const { position, normal } = geo.attributes;
     for (let i = 0; i < position.count; i++) {
@@ -141,7 +158,8 @@ export function bakeSolids(parent, size = 90, shadow = true) {
       for (let i = 0; i < list.length; i++) buf.index.push(list[i] + base);
     } else for (let i = 0; i < position.count; i++) buf.index.push(i + base);
     discard.push(obj);
-    used.add(geo); materials.add(m);
+    used.add(geo);
+    materials.add(m);
   });
   for (const obj of discard) obj.removeFromParent();
   for (const v of used) v.dispose();
@@ -173,11 +191,12 @@ export function stamps(parent) {
     cone: new T.ConeGeometry(1, 1, 6),
   };
   const matte = new T.MeshLambertMaterial();
-  const batch = new Map(), o = new T.Object3D();
+  const batch = new Map(),
+    o = new T.Object3D();
   const add = (key, color, x, y, z, w, h, d, yaw = 0, pitch = 0, tilt = 0) => {
     const id = key + ':' + Math.floor(x / 80) + ':' + Math.floor(z / 80);
     let bin = batch.get(id);
-    if (!bin) batch.set(id, bin = { key, transforms: [] });
+    if (!bin) batch.set(id, (bin = { key, transforms: [] }));
     o.position.set(x, y, z);
     o.rotation.set(pitch, yaw, tilt, 'YXZ');
     o.scale.set(w, h, d);
@@ -204,7 +223,7 @@ export function stamps(parent) {
 export function disposeTree(root) {
   if (!root) return;
   const assets = new Set();
-  root.traverse(o => {
+  root.traverse((o) => {
     if (o.isInstancedMesh) assets.add(o);
     if (o.geometry) assets.add(o.geometry);
     if (o.material) {
@@ -213,6 +232,5 @@ export function disposeTree(root) {
     }
   });
   root.removeFromParent();
-  assets.forEach(x => x.dispose());
+  assets.forEach((x) => x.dispose());
 }
-

@@ -1,6 +1,13 @@
 const mapping = {
-  KeyA:'left', ArrowLeft:'left', KeyD:'right', ArrowRight:'right',
-  KeyW:'gas', ArrowUp:'gas', KeyS:'brake', ArrowDown:'brake', Space:'drift',
+  KeyA: 'left',
+  ArrowLeft: 'left',
+  KeyD: 'right',
+  ArrowRight: 'right',
+  KeyW: 'gas',
+  ArrowUp: 'gas',
+  KeyS: 'brake',
+  ArrowDown: 'brake',
+  Space: 'drift',
 };
 
 export function controls(run, command) {
@@ -8,7 +15,7 @@ export function controls(run, command) {
   const buttons = [...document.querySelectorAll('#touch button')];
   function clear() {
     pressed.clear();
-    buttons.forEach(b => b.classList.remove('held'));
+    buttons.forEach((b) => b.classList.remove('held'));
   }
   const input = { gas: false, brake: false, drift: false, steer: 0 };
   function read(auto) {
@@ -19,7 +26,7 @@ export function controls(run, command) {
     input.steer = Number(held.has('right')) - Number(held.has('left'));
     return input;
   }
-  window.addEventListener('keydown', event => {
+  window.addEventListener('keydown', (event) => {
     if (event.ctrlKey || event.metaKey || event.altKey) return;
     const key = event.code;
     if (run() && mapping[key]) {
@@ -29,22 +36,22 @@ export function controls(run, command) {
     }
     if (!event.repeat && command(key, event)) event.preventDefault();
   });
-  window.addEventListener('keyup', event => pressed.delete(event.code));
+  window.addEventListener('keyup', (event) => pressed.delete(event.code));
   for (const button of buttons) {
-    button.addEventListener('pointerdown', event => {
+    button.addEventListener('pointerdown', (event) => {
       if (!run()) return;
       event.preventDefault();
       button.setPointerCapture(event.pointerId);
-      pressed.set(event.pointerId,button.dataset.input);
+      pressed.set(event.pointerId, button.dataset.input);
       button.classList.add('held');
     });
     function release(event) {
       pressed.delete(event.pointerId);
       if (![...pressed.values()].includes(button.dataset.input)) button.classList.remove('held');
     }
-    for (const type of ['pointerup','pointercancel','lostpointercapture']) button.addEventListener(type, release);
-    button.addEventListener('contextmenu', e => e.preventDefault());
+    for (const type of ['pointerup', 'pointercancel', 'lostpointercapture'])
+      button.addEventListener(type, release);
+    button.addEventListener('contextmenu', (e) => e.preventDefault());
   }
   return { read, clear };
 }
-

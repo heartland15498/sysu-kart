@@ -14,10 +14,14 @@ function finish(race, steer) {
   for (let j = 0; j < 120 * 260 && !race.ended; j++) {
     const turn = race.course.curve(p.s + 6, 11);
     const amount = turn * 22 - p.d * 0.3 - p.slide * 0.12;
-    race.step(steer ? { gas: true, steer: Math.abs(amount) < 0.32 ? 0 : Math.sign(amount), drift: Math.abs(turn) > 0.007 } : gas);
+    race.step(
+      steer
+        ? { gas: true, steer: Math.abs(amount) < 0.32 ? 0 : Math.sign(amount), drift: Math.abs(turn) > 0.007 }
+        : gas
+    );
     if (steer && p.item && race.use()) pickups++;
     if (j % 60 === 0) {
-      assert.equal(new Set(race.grid.map(k => k.rank)).size, race.grid.length);
+      assert.equal(new Set(race.grid.map((k) => k.rank)).size, race.grid.length);
       for (const k of race.grid) {
         assert.ok(Math.abs(k.d) <= race.course.half - 0.82 && k.speed >= 0 && k.speed < 46);
         assert.ok(Number.isFinite(k.s));
@@ -27,7 +31,7 @@ function finish(race, steer) {
   assert.ok(race.ended);
   assert.equal(race.lap, race.laps);
   assert.ok(Math.abs(p.laps.reduce((a, b) => a + b, 0) - race.elapsed) < 1e-6);
-  assert.ok(p.laps.every(t => t > race.course.length / 52));
+  assert.ok(p.laps.every((t) => t > race.course.length / 52));
   if (steer && race.mode === 'cup') assert.ok(pickups > 0);
   const t = race.elapsed;
   race.step(gas);
@@ -39,13 +43,15 @@ for (const c of courses) {
     assert.deepEqual(c.sample(0), c.sample(c.length));
     assert.equal(c.sector(c.length), '惺亭');
     for (let i = -20; i < c.length; i++) {
-      const a = c.sample(i, 5), b = c.sample(i, -5);
+      const a = c.sample(i, 5),
+        b = c.sample(i, -5);
       assert.ok(Math.abs(Math.hypot(a.x - b.x, a.z - b.z) - 10) < 0.01);
       assert.ok(Math.abs(c.curve(i, 3)) * c.half < 0.65, '弯心过小 ' + i);
     }
   });
   test(c.title + ' 竞速赛可完赛，转向和漂移能改善成绩', () => {
-    const assisted = createRace(c), racing = createRace(c);
+    const assisted = createRace(c),
+      racing = createRace(c);
     assert.equal(racing.grid.length, 6);
     finish(assisted, false);
     finish(racing, true);
@@ -75,7 +81,9 @@ test('倒计时、起步加速、松开漂移', () => {
   assert.equal(r.elapsed, 0);
   for (let i = 0; i < 60; i++) r.step(gas);
   assert.ok(p.boost > 0);
-  p.s = 128; p.speed = 22; p.boost = 0;
+  p.s = 128;
+  p.speed = 22;
+  p.boost = 0;
   for (let i = 0; i < 54; i++) r.step({ gas: true, drift: true, steer: 1 });
   assert.ok(p.charge >= 0.48);
   r.step(gas);
@@ -84,7 +92,9 @@ test('倒计时、起步加速、松开漂移', () => {
 });
 
 test('道具单次消费与花盾抵消', () => {
-  const r = createRace(courses[0]), p = r.player, target = r.grid[1];
+  const r = createRace(courses[0]),
+    p = r.player,
+    target = r.grid[1];
   p.item = 'bell';
   assert.equal(r.use(), false);
   for (let i = 0; i < 360; i++) r.step({});
@@ -108,18 +118,21 @@ test('计时格式', () => {
   assert.equal(clockText(0), '00:00.00');
 });
 
-
 test('橙色跳台按速度起跳并落回路面', () => {
-  const r = createRace(courses[0],0,'time'), p = r.player;
+  const r = createRace(courses[0], 0, 'time'),
+    p = r.player;
   for (let i = 0; i < 360; i++) r.step({});
-  const [s,d] = r.course.pads.find(([, , raised]) => raised);
-  p.s = s - 4; p.d = d; p.speed = 30;
+  const [s, d] = r.course.pads.find(([, , raised]) => raised);
+  p.s = s - 4;
+  p.d = d;
+  p.speed = 30;
   let peak = 0;
   for (let i = 0; i < 180; i++) {
-    r.step(gas); peak = Math.max(peak, p.altitude);
+    r.step(gas);
+    peak = Math.max(peak, p.altitude);
     assert.ok(p.altitude >= 0);
   }
   assert.ok(peak > 0.85 && peak < 1.9);
-  assert.equal(p.airborne,false);
-  assert.equal(p.altitude,0);
+  assert.equal(p.airborne, false);
+  assert.equal(p.altitude, 0);
 });

@@ -1,10 +1,28 @@
 import * as T from 'three';
-import { group, block, egg, drum, mesh, beam, pipe, paint, bakeSolids, panel, canvasMap, decal, TAU } from './primitives.js';
+import {
+  group,
+  block,
+  egg,
+  drum,
+  mesh,
+  beam,
+  pipe,
+  paint,
+  bakeSolids,
+  panel,
+  canvasMap,
+  decal,
+  TAU,
+} from './primitives.js';
 import { softSpot } from './surfaces.js';
 import { catDriver } from './cats.js';
 
-const rubber = 0x20212c, shadow = 0x171722, chrome = 0xbad4d7, gold = 0xffbd28;
-const white = 0xfff4d5, ink = 0x0d3939;
+const rubber = 0x20212c,
+  shadow = 0x171722,
+  chrome = 0xbad4d7,
+  gold = 0xffbd28;
+const white = 0xfff4d5,
+  ink = 0x0d3939;
 function wheel(parent, x, z, detail, rimColor) {
   const mount = group(parent, x, 0.335, z);
   const spin = group(mount);
@@ -21,14 +39,15 @@ function wheel(parent, x, z, detail, rimColor) {
   ring(0x24293a, 0.181, 0.029, 0.198);
   if (detail) {
     for (let j = 0; j < 6; j++) {
-      const a = j * TAU / 6;
-      block(spin, chrome, side * 0.216, Math.sin(a) * 0.109, Math.cos(a) * 0.109, 0.031, 0.041, 0.144).rotation.x = -a;
+      const a = (j * TAU) / 6;
+      block(spin, chrome, side * 0.216, Math.sin(a) * 0.109, Math.cos(a) * 0.109, 0.031, 0.041, 0.144).rotation.x =
+        -a;
     }
     for (let j = 0; j < 16; j++) {
-      const t = j * TAU / 16;
-      block(spin, 0x333343, 0, Math.sin(t) * 0.32, Math.cos(t) * 0.32, 0.30, 0.063, 0.012).rotation.x = -t;
+      const t = (j * TAU) / 16;
+      block(spin, 0x333343, 0, Math.sin(t) * 0.32, Math.cos(t) * 0.32, 0.3, 0.063, 0.012).rotation.x = -t;
     }
-    for (const e of [-1,1]) {
+    for (const e of [-1, 1]) {
       const tire = mesh(spin, new T.TorusGeometry(0.277, 0.047, 9, 32), rubber, e * 0.133, 0, 0);
       tire.rotation.y = Math.PI / 2;
     }
@@ -45,18 +64,27 @@ function plate(parent, digits, x, y, z, w, h, angle, bend) {
     ctx.beginPath();
     ctx.roundRect(4, 4, width - 8, height - 8, 47);
     ctx.fill();
-    ctx.fillStyle = '#12453b'; ctx.font = 'italic 1000 162px Arial';
-    ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(digits, 123, 106, 208);
+    ctx.fillStyle = '#12453b';
+    ctx.font = 'italic 1000 162px Arial';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(digits, 123, 106, 208);
   });
-  const o = panel(parent, sign, x,y,z,w,h,angle);
+  const o = panel(parent, sign, x, y, z, w, h, angle);
   o.rotation.set(bend, angle, 0, 'YXZ');
 }
 
 export function kart(parent, def, number, detailed = true) {
-  const root = group(parent), suspension = group(root), chassis = group(suspension), fixed = group(chassis);
-  const body = paint(def.paint, 48), enamel = paint(white, 32), trim = paint(gold, 44);
+  const root = group(parent),
+    suspension = group(root),
+    chassis = group(suspension),
+    fixed = group(chassis);
+  const body = paint(def.paint, 48),
+    enamel = paint(white, 32),
+    trim = paint(gold, 44);
   const numbers = String(number).padStart(2, '0');
-  const wheels = [], jets = [];
+  const wheels = [],
+    jets = [];
   const contact = decal(root, softSpot(0.84), 0, 0.088, 0, 2.96, 3.49);
   contact.material.depthWrite = false;
   contact.material.alphaTest = 0.003;
@@ -66,36 +94,83 @@ export function kart(parent, def, number, detailed = true) {
   block(fixed, 0x28363d, 0, 0.771, -0.518, 0.785, 0.73, 0.17, 0.08).rotation.x = -0.147;
   block(fixed, body, 0, 0.59, 0.689, 0.95, 0.434, 0.843, 0.193).rotation.x = 0.195;
   block(fixed, trim, 0, 0.809, 0.69, 0.22, 0.021, 0.547, 0.009).rotation.x = 0.195;
-  for (const side of [-1,1]) {
-    for (const z of [0.675,-0.662]) wheels.push(wheel(suspension, side * 0.806, z, detailed, def.paint));
+  for (const side of [-1, 1]) {
+    for (const z of [0.675, -0.662]) wheels.push(wheel(suspension, side * 0.806, z, detailed, def.paint));
     block(fixed, enamel, 0.164 * side, 0.812, 0.689, 0.048, 0.022, 0.57, 0.009).rotation.x = 0.195;
     block(fixed, body, 0.669 * side, 0.488, -0.047, 0.324, 0.488, 0.921, 0.122);
     block(fixed, trim, 0.829 * side, 0.456, 0, 0.027, 0.083, 0.746, 0.013);
-    block(fixed, enamel, 0.833 * side, 0.528, 0.045, 0.027, 0.040, 0.649, 0.011);
-    pipe(fixed, chrome, [[0.654 * side,0.327,1.077],[0.963 * side,0.334,1.089],[1.014 * side,0.301,0.86]],0.052);
-    pipe(fixed, chrome, [[0.526 * side,0.329,-1.018],[0.894 * side,0.328,-1.09],[0.997 * side,0.314,-0.934]],0.047);
-    pipe(fixed, gold, [[0.428 * side,0.687,-0.524],[0.448 * side,0.962,-0.688],[0.409 * side,1.123,-0.674],[0.308 * side,1.193,-0.663],[0,1.193,-0.663]],0.041);
+    block(fixed, enamel, 0.833 * side, 0.528, 0.045, 0.027, 0.04, 0.649, 0.011);
+    pipe(
+      fixed,
+      chrome,
+      [
+        [0.654 * side, 0.327, 1.077],
+        [0.963 * side, 0.334, 1.089],
+        [1.014 * side, 0.301, 0.86],
+      ],
+      0.052
+    );
+    pipe(
+      fixed,
+      chrome,
+      [
+        [0.526 * side, 0.329, -1.018],
+        [0.894 * side, 0.328, -1.09],
+        [0.997 * side, 0.314, -0.934],
+      ],
+      0.047
+    );
+    pipe(
+      fixed,
+      gold,
+      [
+        [0.428 * side, 0.687, -0.524],
+        [0.448 * side, 0.962, -0.688],
+        [0.409 * side, 1.123, -0.674],
+        [0.308 * side, 1.193, -0.663],
+        [0, 1.193, -0.663],
+      ],
+      0.041
+    );
     const lamp = group(fixed, 0.351 * side, 0.578, 1.028, side * 0.253);
     lamp.rotation.x = -0.15;
-    for (const [tone,r,pos] of [[shadow,.127,0],[gold,.111,.033],[0xfff8ca,.092,.073]]) {
-      drum(lamp, tone, 0,0,pos,r,0.064).rotation.x = Math.PI / 2;
+    for (const [tone, r, pos] of [
+      [shadow, 0.127, 0],
+      [gold, 0.111, 0.033],
+      [0xfff8ca, 0.092, 0.073],
+    ]) {
+      drum(lamp, tone, 0, 0, pos, r, 0.064).rotation.x = Math.PI / 2;
     }
     block(fixed, rubber, 0.487 * side, 0.675, -0.78, 0.226, 0.254, 0.497, 0.076);
     for (let j = 0; j < 3; j++) block(fixed, chrome, side * 0.48, 0.811, -0.603 - j * 0.106, 0.202, 0.054, 0.044);
     const exhaust = group(fixed, 0.416 * side, 0.481, -1.062);
-    for (const [tone,r,q] of [[shadow,.144,0],[chrome,.125,-.066],[0x0e1f2d,.085,-.079]]) {
-      drum(exhaust, tone,0,0,q,r,0.075).rotation.x = Math.PI / 2;
+    for (const [tone, r, q] of [
+      [shadow, 0.144, 0],
+      [chrome, 0.125, -0.066],
+      [0x0e1f2d, 0.085, -0.079],
+    ]) {
+      drum(exhaust, tone, 0, 0, q, r, 0.075).rotation.x = Math.PI / 2;
     }
     const jet = group(chassis, 0.416 * side, 0.48, -1.189);
-    for (const [color,r,h] of [[0x29a6ff,.139,.83],[0x95faff,.091,.614]]) {
-      const plume = mesh(jet,new T.ConeGeometry(r,h,9), new T.MeshBasicMaterial({ color, transparent: true, opacity: .81 }),0,0,-h/2);
+    for (const [color, r, h] of [
+      [0x29a6ff, 0.139, 0.83],
+      [0x95faff, 0.091, 0.614],
+    ]) {
+      const plume = mesh(
+        jet,
+        new T.ConeGeometry(r, h, 9),
+        new T.MeshBasicMaterial({ color, transparent: true, opacity: 0.81 }),
+        0,
+        0,
+        -h / 2
+      );
       plume.rotation.x = -Math.PI / 2;
     }
     jets.push(jet);
-    block(fixed, 0xa72629, side * 0.57, 0.74, -0.949, 0.215,0.126,0.18,0.043);
-    block(fixed, 0xff432d, side * 0.57, 0.75, -1.044, 0.142,0.075,0.021,0.007);
+    block(fixed, 0xa72629, side * 0.57, 0.74, -0.949, 0.215, 0.126, 0.18, 0.043);
+    block(fixed, 0xff432d, side * 0.57, 0.75, -1.044, 0.142, 0.075, 0.021, 0.007);
   }
-  for (const side of [-1,1]) {
+  for (const side of [-1, 1]) {
     block(fixed, shadow, 0, 0.303, side * 1.077, 1.54, 0.25, 0.204, 0.081);
     block(fixed, body, 0, 0.367, side * 1.111, 1.56, 0.198, 0.183, 0.062);
     block(fixed, trim, 0, 0.356, side * 1.205, 1.423, 0.047, 0.017, 0.008);
@@ -106,32 +181,57 @@ export function kart(parent, def, number, detailed = true) {
   block(fixed, 0x1d3436, 0, 0.66, -0.907, 0.576, 0.421, 0.245, 0.084);
   plate(fixed, numbers, 0, 0.582, 1.131, 0.454, 0.319, 0, -0.16);
   plate(fixed, numbers, 0, 0.657, -1.047, 0.42, 0.269, Math.PI, 0);
-  beam(fixed, shadow, [0,0.69,0.511],[0,0.921,0.273],0.043);
+  beam(fixed, shadow, [0, 0.69, 0.511], [0, 0.921, 0.273], 0.043);
   const steer = group(fixed, 0, 0.942, 0.271);
   steer.rotation.x = 0.62;
-  mesh(steer, new T.TorusGeometry(0.237,0.036,9,24),rubber);
-  block(steer, chrome, 0,0,0,0.456,0.039,0.043);
-  egg(steer, trim, 0,0,0,0.074,0.073,0.052);
+  mesh(steer, new T.TorusGeometry(0.237, 0.036, 9, 24), rubber);
+  block(steer, chrome, 0, 0, 0, 0.456, 0.039, 0.043);
+  egg(steer, trim, 0, 0, 0, 0.074, 0.073, 0.052);
   bakeSolids(fixed, 0, false);
   const driver = catDriver(chassis, def, detailed);
-  const bubble = mesh(chassis, new T.IcosahedronGeometry(1.46, 2),
-    new T.MeshBasicMaterial({ color: 0x73f8ff, transparent:true, opacity:0.19, wireframe:true, depthWrite:false }), 0, 0.946, 0);
+  const bubble = mesh(
+    chassis,
+    new T.IcosahedronGeometry(1.46, 2),
+    new T.MeshBasicMaterial({
+      color: 0x73f8ff,
+      transparent: true,
+      opacity: 0.19,
+      wireframe: true,
+      depthWrite: false,
+    }),
+    0,
+    0.946,
+    0
+  );
   bubble.visible = false;
-  const ring = mesh(root, new T.RingGeometry(0.87,1,44), new T.MeshBasicMaterial({
-    color: 0xffce3e, transparent: true, opacity: 0.5, side: T.DoubleSide, depthWrite: false,
-  }),0,0.11,0);
-  ring.rotation.x = -Math.PI / 2; ring.visible = false;
+  const ring = mesh(
+    root,
+    new T.RingGeometry(0.87, 1, 44),
+    new T.MeshBasicMaterial({
+      color: 0xffce3e,
+      transparent: true,
+      opacity: 0.5,
+      side: T.DoubleSide,
+      depthWrite: false,
+    }),
+    0,
+    0.11,
+    0
+  );
+  ring.rotation.x = -Math.PI / 2;
+  ring.visible = false;
   function update(k, time, idle = false, victory = false) {
-    const turn = k.turn || 0, v = k.speed || 0;
+    const turn = k.turn || 0,
+      v = k.speed || 0;
     chassis.rotation.z = turn * 0.043 + Math.sin(time * 15.1) * 0.005 * (v / 30);
-    const rebound = k.landing ? -Math.sin(k.landing / 0.23 * 2 * Math.PI) * k.landing * 0.34 : 0;
+    const rebound = k.landing ? -Math.sin((k.landing / 0.23) * 2 * Math.PI) * k.landing * 0.34 : 0;
     suspension.position.y = k.altitude || 0;
     suspension.rotation.x = k.pitch || 0;
-    contact.material.opacity = 1 - Math.min(0.72,suspension.position.y * 0.39);
-    chassis.position.y = Math.sin(time * 22) * (idle ? 0.003 : 0.003 + 0.012 * v / 32) + rebound;
+    contact.material.opacity = 1 - Math.min(0.72, suspension.position.y * 0.39);
+    chassis.position.y = Math.sin(time * 22) * (idle ? 0.003 : 0.003 + (0.012 * v) / 32) + rebound;
     chassis.rotation.x = k.boost > 0 ? -0.053 : 0;
     driver.update(time, turn, k.boost > 0, idle, victory);
-    wheels.forEach(w => {
+    wheels.forEach((w) => {
       w.spin.rotation.x = k.wheel || 0;
       w.mount.rotation.y = w.front ? -turn * 0.316 : 0;
     });
@@ -150,4 +250,3 @@ export function kart(parent, def, number, detailed = true) {
   update({}, 0);
   return { root, chassis, update, driver };
 }
-

@@ -14,9 +14,21 @@ function ear(parent, d, side) {
     shape.quadraticCurveTo(0.035, 0.496, 0.087, 0.4);
     shape.quadraticCurveTo(0.226, 0.11, 0.195, 0.0);
     shape.quadraticCurveTo(0, -0.093, -0.215, 0);
-    const o = mesh(root, new T.ExtrudeGeometry(shape, {
-      depth, steps: 1, curveSegments: 10, bevelSize: 0.029, bevelThickness: 0.031, bevelSegments: 3,
-    }), tone, 0, 0, z);
+    const o = mesh(
+      root,
+      new T.ExtrudeGeometry(shape, {
+        depth,
+        steps: 1,
+        curveSegments: 10,
+        bevelSize: 0.029,
+        bevelThickness: 0.031,
+        bevelSegments: 3,
+      }),
+      tone,
+      0,
+      0,
+      z
+    );
     o.scale.set(size, size, 1);
   }
   tip(1, d.fur, -0.13, 0.204);
@@ -27,7 +39,8 @@ function ear(parent, d, side) {
 function goggles(parent, d) {
   const rig = group(parent, 0, 0.337, 0.33);
   rig.rotation.x = -0.59;
-  const leather = 0x4c2c22, bronze = 0xcd7326;
+  const leather = 0x4c2c22,
+    bronze = 0xcd7326;
   const glass = paint(d.id === 'tux' ? 0xf38e28 : 0x126075, 68, { specular: 0x8e8669 });
   for (const side of [-1, 1]) {
     const g = group(rig, side * 0.202, 0, 0, side * 0.22);
@@ -38,11 +51,31 @@ function goggles(parent, d) {
     egg(g, 0x77d8ed, 0.033, 0.032, 0.115, 0.082, 0.02, 0.01).rotation.z = -0.48;
     egg(g, 0xfffaff, 0.071, 0.003, 0.118, 0.04, 0.013, 0.01).rotation.z = -0.48;
     block(g, bronze, 0.206 * side, -0.004, -0.04, 0.064, 0.115, 0.08, 0.01);
-    pipe(parent, leather, [[0.39 * side, 0.305, 0.285], [0.561 * side, 0.205, 0.067], [0.515 * side, 0.15, -0.22], [0.315 * side, 0.16, -0.401]], 0.059, 10);
+    pipe(
+      parent,
+      leather,
+      [
+        [0.39 * side, 0.305, 0.285],
+        [0.561 * side, 0.205, 0.067],
+        [0.515 * side, 0.15, -0.22],
+        [0.315 * side, 0.16, -0.401],
+      ],
+      0.059,
+      10
+    );
     block(parent, gold, 0.555 * side, 0.193, -0.053, 0.073, 0.126, 0.105, 0.018);
   }
   block(rig, gold, 0, 0, 0.049, 0.12, 0.063, 0.064, 0.018);
-  pipe(parent, leather, [[0.366,0.162,-0.369],[0,0.153,-0.475],[-0.366,0.162,-0.369]], 0.06);
+  pipe(
+    parent,
+    leather,
+    [
+      [0.366, 0.162, -0.369],
+      [0, 0.153, -0.475],
+      [-0.366, 0.162, -0.369],
+    ],
+    0.06
+  );
 }
 
 function face(head, def, detailed) {
@@ -53,18 +86,24 @@ function face(head, def, detailed) {
   // Cream muzzle and the two cheek tufts are volumes, not a face pasted onto a plane.
   egg(fixed, def.bib, 0, -0.209, 0.313, 0.386, 0.241, 0.186, 25);
   if (isTux) egg(fixed, def.bib, 0, -0.056, 0.411, 0.123, 0.217, 0.098);
-  for (const side of [-1,1]) {
+  for (const side of [-1, 1]) {
     ear(fixed, def, side);
     egg(fixed, def.fur, side * 0.38, -0.129, 0.086, 0.235, 0.21, 0.296);
     egg(fixed, def.bib, side * 0.1, -0.159, 0.432, 0.166, 0.109, 0.081, 22);
     if (detailed) {
       egg(fixed, 0xff9081, side * 0.355, -0.135, 0.373, 0.079, 0.043, 0.017).rotation.y = side * 0.57;
       for (let j = 0; j < 2; j++) {
-        pipe(fixed, isTux ? 0xd7c6b5 : 0x733925, [
-          [side * 0.33, -0.194 - j * 0.045, 0.366],
-          [side * 0.512, -0.176 - j * 0.066, 0.337],
-          [side * (0.674 - j * 0.032), -0.16 - j * 0.108, 0.278],
-        ], 0.0085, 6);
+        pipe(
+          fixed,
+          isTux ? 0xd7c6b5 : 0x733925,
+          [
+            [side * 0.33, -0.194 - j * 0.045, 0.366],
+            [side * 0.512, -0.176 - j * 0.066, 0.337],
+            [side * (0.674 - j * 0.032), -0.16 - j * 0.108, 0.278],
+          ],
+          0.0085,
+          6
+        );
       }
       for (let j = 0; j < 2; j++) {
         const y = 0.038 - j * 0.092;
@@ -79,24 +118,55 @@ function face(head, def, detailed) {
     egg(eye, 0xffffff, 0.026, 0.061, 0.053, 0.036, 0.036, 0.012, 12);
     egg(eye, 0xfff3c0, -0.032, -0.032, 0.057, 0.016, 0.016, 0.009, 10);
     if (detailed) {
-      pipe(fixed, isTux ? 0xdfab83 : 0x77381e, [[side * 0.136,0.141,0.465],[side * 0.206,0.17,0.43],[side * 0.259,0.161,0.405]], 0.016, 6);
+      pipe(
+        fixed,
+        isTux ? 0xdfab83 : 0x77381e,
+        [
+          [side * 0.136, 0.141, 0.465],
+          [side * 0.206, 0.17, 0.43],
+          [side * 0.259, 0.161, 0.405],
+        ],
+        0.016,
+        6
+      );
     }
   }
   egg(fixed, warm, 0, -0.128, 0.522, 0.055, 0.037, 0.031);
   egg(fixed, 0xffb0a1, 0.009, -0.119, 0.548, 0.021, 0.009, 0.006, 10);
   egg(fixed, warm, 0, -0.24, 0.496, 0.079, 0.069, 0.017);
   egg(fixed, 0xf3757c, 0.005, -0.266, 0.51, 0.05, 0.028, 0.008);
-  for (const e of [-1,1]) {
-    pipe(fixed, warm, [[0,-0.141,0.527],[e * 0.012,-0.188,0.526],[e * 0.071,-0.208,0.516],[e * 0.123,-0.18,0.512]], 0.012, 8);
+  for (const e of [-1, 1]) {
+    pipe(
+      fixed,
+      warm,
+      [
+        [0, -0.141, 0.527],
+        [e * 0.012, -0.188, 0.526],
+        [e * 0.071, -0.208, 0.516],
+        [e * 0.123, -0.18, 0.512],
+      ],
+      0.012,
+      8
+    );
     for (let j = 0; j < 3; j++) {
       const a = e * (0.21 + 0.32 * j);
-      const stripe = egg(fixed, def.stripe, Math.sin(a) * 0.576, 0.006, -Math.cos(a) * 0.475, 0.042, 0.114 - j * 0.015, 0.019, 11);
+      const stripe = egg(
+        fixed,
+        def.stripe,
+        Math.sin(a) * 0.576,
+        0.006,
+        -Math.cos(a) * 0.475,
+        0.042,
+        0.114 - j * 0.015,
+        0.019,
+        11
+      );
       stripe.rotation.y = -a;
     }
   }
   if (detailed) goggles(fixed, def);
   else {
-    for (const s of [-1,1]) egg(fixed, 0x165469, s * 0.18, 0.342, 0.327, 0.198, 0.116, 0.09);
+    for (const s of [-1, 1]) egg(fixed, 0x165469, s * 0.18, 0.342, 0.327, 0.198, 0.116, 0.09);
   }
   bakeSolids(fixed, 0, false);
   for (const eye of eyes) bakeSolids(eye, 0, false);
@@ -115,23 +185,64 @@ export function catDriver(parent, def, detailed = true) {
   ring.rotation.x = Math.PI / 2;
   egg(scarf, def.scarf, 0.196, 0.023, -0.238, 0.118, 0.112, 0.104);
   const band = group(body, 0.196, 0.214, -0.247);
-  pipe(band, def.scarf, [[0,0,0],[0.134,-0.069,-0.163],[0.205,-0.095,-0.432],[0.295,-0.08,-0.651]], 0.065, 10);
-  pipe(band, def.scarf, [[0,0,0],[0.09,-0.12,-0.136],[0.115,-0.155,-0.35],[0.105,-0.18,-0.466]], 0.053, 9);
-  for (const side of [-1,1]) {
-    pipe(jacket, def.paint, [[0.269 * side,0.131,0.023],[0.345 * side,-0.006,0.205],[0.236 * side,0.006,0.419]],0.103,9);
+  pipe(
+    band,
+    def.scarf,
+    [
+      [0, 0, 0],
+      [0.134, -0.069, -0.163],
+      [0.205, -0.095, -0.432],
+      [0.295, -0.08, -0.651],
+    ],
+    0.065,
+    10
+  );
+  pipe(
+    band,
+    def.scarf,
+    [
+      [0, 0, 0],
+      [0.09, -0.12, -0.136],
+      [0.115, -0.155, -0.35],
+      [0.105, -0.18, -0.466],
+    ],
+    0.053,
+    9
+  );
+  for (const side of [-1, 1]) {
+    pipe(
+      jacket,
+      def.paint,
+      [
+        [0.269 * side, 0.131, 0.023],
+        [0.345 * side, -0.006, 0.205],
+        [0.236 * side, 0.006, 0.419],
+      ],
+      0.103,
+      9
+    );
     egg(jacket, def.bib, side * 0.23, 0.026, 0.428, 0.106, 0.106, 0.108);
-    for (let j = 0; j < 2; j++) egg(jacket, def.fur, side * (0.224 + j * 0.047), 0.068, 0.501, 0.029, 0.044, 0.037, 10);
+    for (let j = 0; j < 2; j++)
+      egg(jacket, def.fur, side * (0.224 + j * 0.047), 0.068, 0.501, 0.029, 0.044, 0.037, 10);
   }
   bakeSolids(jacket, 0, false);
   const tail = group(parent, -0.31, 0.66, -0.44);
-  const path = new T.CatmullRomCurve3([[0,0,0],[-0.19,0.02,-0.13],[-0.296,0.345,-0.318],[-0.351,0.57,-0.416],[-0.187,0.65,-0.474]].map(a=>new T.Vector3(...a)));
+  const path = new T.CatmullRomCurve3(
+    [
+      [0, 0, 0],
+      [-0.19, 0.02, -0.13],
+      [-0.296, 0.345, -0.318],
+      [-0.351, 0.57, -0.416],
+      [-0.187, 0.65, -0.474],
+    ].map((a) => new T.Vector3(...a))
+  );
   mesh(tail, new T.TubeGeometry(path, 22, 0.081, 8, false), def.fur);
   for (let j = 0; j < 4; j++) {
     const pos = path.getPointAt(0.3 + j * 0.18);
-    egg(tail, def.stripe, pos.x,pos.y,pos.z,0.087,0.084,0.093,12);
+    egg(tail, def.stripe, pos.x, pos.y, pos.z, 0.087, 0.084, 0.093, 12);
   }
   const tip = path.getPointAt(1);
-  egg(tail, def.bib, tip.x,tip.y,tip.z,0.102,0.1,0.101,14);
+  egg(tail, def.bib, tip.x, tip.y, tip.z, 0.102, 0.1, 0.101, 14);
   bakeSolids(tail, 0, false);
   function update(time, turn, boost, idle, victory) {
     const cycle = time % 4.7;
@@ -140,7 +251,8 @@ export function catDriver(parent, def, detailed = true) {
     head.rotation.y = idle ? Math.sin(time * 1.21) * 0.12 + 0.28 : -turn * 0.23;
     head.rotation.z = Math.sin(time * 2) * (idle ? 0.056 : 0.012) + turn * 0.092;
     head.rotation.x = (idle ? -0.09 : 0.025) + Math.sin(2.7 * time) * 0.021;
-    body.position.y = 0.91 + Math.sin(time * (idle ? 2.56 : 18)) * 0.01 + (victory ? 0.07 * Math.abs(Math.sin(time * 5)) : 0);
+    body.position.y =
+      0.91 + Math.sin(time * (idle ? 2.56 : 18)) * 0.01 + (victory ? 0.07 * Math.abs(Math.sin(time * 5)) : 0);
     body.rotation.z = turn * 0.105;
     body.rotation.x = boost ? 0.16 : 0;
     band.rotation.y = Math.sin(time * 5) * 0.21 + turn * 0.35;
@@ -150,4 +262,3 @@ export function catDriver(parent, def, detailed = true) {
   }
   return { update, body, head };
 }
-
