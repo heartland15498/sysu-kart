@@ -1,4 +1,5 @@
 import * as T from 'three';
+import { randomSource } from '../course.js';
 
 const vertexShader = `
 varying vec3 skyDir;
@@ -37,7 +38,77 @@ void main() {
   #include <colorspace_fragment>
 }`;
 
+// A far-field landmark. Project its real bearing and angular height into the sky dome.
+// WGS84 113.31915 E, 23.10902 N relative to the two local campus axes.
+function skyline(scene) {
+  const rand = randomSource(1943);
+  const base = new T.Group();
+  const t = new T.Group();
+  base.add(t);
+  const lines = [],
+    net = [];
+  const point = (f, a) => {
+    const twist = 2.38;
+    const x = (1 - f) * 52.3 * Math.cos(a) + f * 28 * Math.cos(a + twist);
+    const z = (1 - f) * 37.3 * Math.sin(a) + f * 22 * Math.sin(a + twist);
+    return [x, f * 452, z];
+  };
+  for (let k = 0; k < 24; k++) {
+    const a = (k * Math.PI) / 12;
+    for (let i = 0; i < 16; i++) {
+      const a0 = point(i / 16, a),
+        a1 = point((i + 1) / 16, a);
+      lines.push(...a0, ...a1);
+      if (k % 3 === 0) net.push(...a0, ...point((i + 1) / 16, a + 0.15));
+    }
+    for (let q = 0; q < 34; q++) net.push(...point(q / 33, a), ...point(q / 33, a + Math.PI / 12));
+  }
+  for (const [set, color] of [
+    [lines, 0x9ab8c2],
+    [net, 0x9eb9c7],
+  ]) {
+    const g = new T.BufferGeometry();
+    g.setAttribute('position', new T.Float32BufferAttribute(set, 3));
+    t.add(new T.LineSegments(g, new T.LineBasicMaterial({ color, fog: false })));
+  }
+  function tube(y, r1, r2, h, color) {
+    const m = new T.Mesh(new T.CylinderGeometry(r1, r2, h, 22), new T.MeshBasicMaterial({ color, fog: false }));
+    m.position.y = y;
+    t.add(m);
+  }
+  tube(220, 8.1, 9.5, 440, 0x95b1bd);
+  tube(389, 19, 11, 79, 0x85a5b6);
+  tube(448, 26, 23, 12, 0xa4b6c6);
+  tube(489, 4, 8, 94, 0x97b4be);
+  tube(561, 1.21, 3.5, 79, 0xb99b9d);
+  const pos = new T.Object3D();
+  const row = new T.InstancedMesh(new T.BoxGeometry(1, 1, 1), new T.MeshBasicMaterial({ fog: false }), 228);
+  for (let i = 0; i < row.count; i++) {
+    const a = i * 2.4,
+      r = 391 + rand() * 39;
+    let h = 10 + rand() ** 2 * 36;
+    if (Math.abs(Math.sin(a) - 0.93) < 0.09 && Math.cos(a) < 0) h *= 0.61;
+    pos.position.set(r * Math.sin(a), h / 2 - 4, r * Math.cos(a));
+    pos.rotation.y = a;
+    pos.scale.set(5 + rand() * 12, h, 9 + rand() * 5);
+    pos.updateMatrix();
+    row.setMatrixAt(i, pos.matrix);
+    row.setColorAt(i, new T.Color([0xc4d5d7, 0xb0c9d2, 0xbcd1d4, 0xc4d3cf][i % 4]));
+  }
+  base.add(row);
+  scene.add(base);
+  return (camera) => {
+    base.position.set(camera.position.x, 0, camera.position.z);
+    const dx = 2677.76 - camera.position.x,
+      dz = -1001.06 - camera.position.z;
+    const factor = 344 / Math.hypot(dx, dz);
+    t.position.set(dx * factor, 0, dz * factor);
+    t.scale.setScalar(factor);
+  };
+}
+
 export function daylight(scene, high) {
+  const far = skyline(scene);
   const lightDir = new T.Vector3(-0.47, 0.86, -0.57).normalize();
   const uniforms = { lightDirection: { value: lightDir }, drift: { value: 0 } };
   const sky = new T.Mesh(
@@ -52,9 +123,9 @@ export function daylight(scene, high) {
   );
   sky.renderOrder = -100;
   scene.background = new T.Color(0xb3def1);
-  scene.fog = new T.FogExp2(0xc3e1ed, 0.0059);
-  const sun = new T.DirectionalLight(0xffedcb, 2.12);
-  const ambient = new T.HemisphereLight(0xfffcfa, 0xc1cbec, 1.73);
+  scene.fog = new T.FogExp2(0xc9dde0, 0.00525);
+  const sun = new T.DirectionalLight(0xffefda, 2.38);
+  const ambient = new T.HemisphereLight(0xfffffd, 0xbfc9e6, 1.56);
   const rim = new T.DirectionalLight(0xe5f9ff, 0.52);
   rim.position.set(16, 9, 30);
   sun.castShadow = high;
@@ -70,6 +141,7 @@ export function daylight(scene, high) {
   sun.shadow.autoUpdate = false;
   const update = (camera, t, focus, quality) => {
     sky.position.copy(camera.position);
+    far(camera);
     uniforms.drift.value = t * 0.004;
     sun.castShadow = quality;
     if (quality && center.distanceToSquared(focus) > 13.5 ** 2) {

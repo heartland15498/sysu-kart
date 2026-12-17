@@ -1,3 +1,4 @@
+import { walkControls } from './walk.js';
 import data from '../data/south.json';
 import { tracks, drivers, catCount, stepTime } from './config.js';
 import { makeCourse, mod } from './course.js';
@@ -20,7 +21,7 @@ const prefs = {
 };
 const courses = tracks.map((_, i) => makeCourse(data, i));
 const sound = mixer(prefs.audio);
-let view, game, overlay;
+let view, game, overlay, walk;
 let track = 0,
   driver = 0,
   mode = 'cup',
@@ -252,7 +253,8 @@ function credits() {
     '<p>SYSU Kart　v' +
       __GAME_VERSION__ +
       '　·　康乐园</p>' +
-      '<p>个人兴趣作品，与学校官方无关。以中山大学广州校区南校园为原型，路线与楼体经过游戏化调整，请勿用于导航。</p>' +
+      '<p>个人兴趣作品，与学校官方无关。南校园以公开地图、航拍和地面照片为参考，路线、树位、楼体与视距经过游戏化调整，请勿用于导航。</p>' +
+      '<p class="small">实景参照　<a href="https://m.thepaper.cn/newsDetail_forward_23531385" target="_blank" rel="noopener">高空俯瞰康乐园</a>　<a href="https://huacheng.gz-cmc.com/pages/2024/11/11/SF12901525cb9b97328aef476aa1aafc.html" target="_blank" rel="noopener">百年中大图集</a>　<a href="https://www.chinanews.com/sh/2024/04-03/10192895.shtml" target="_blank" rel="noopener">红楼实景</a></p>' +
       '<p>灵感来自 <a href="https://github.com/pei711/xmu-kart" target="_blank" rel="noopener">厦园飞车</a>。场景和校园猫由程序生成，渲染使用 Three.js（MIT）。</p>' +
       '<p class="footnote"><a href="https://openfreemap.org/" target="_blank" rel="noopener">OpenFreeMap</a> · <a href="https://openmaptiles.org/" target="_blank" rel="noopener">© OpenMapTiles</a> · <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap contributors</a>。衍生地图数据按 <a href="https://opendatacommons.org/licenses/odbl/1-0/" target="_blank" rel="noopener">ODbL 1.0</a> 提供。</p>',
     [
@@ -288,6 +290,11 @@ async function fullscreen() {
 }
 function command(key, event) {
   if (state === 'loading' || state === 'error') return false;
+  if (state === 'tour') return walk.key(key);
+  if (state === 'home' && key === 'KeyT') {
+    $('walkStart').click();
+    return true;
+  }
   if (key === 'Tab' && !$('overlay').hidden) {
     const controls = [...$('dialog').querySelectorAll('a,button')];
     const current = controls.indexOf(document.activeElement);
@@ -351,6 +358,15 @@ function bind() {
   $('camera').onclick = camera;
   $('pause').onclick = pause;
   $('start').onclick = start;
+  walk = walkControls(view, home);
+  $('walkStart').onclick = () => {
+    if (state !== 'home') return;
+    state = 'tour';
+    show('home', false);
+    input.clear();
+    walk.open();
+    walk.run(0);
+  };
   $('item').onclick = () => {
     if (state === 'racing') game.use();
   };
@@ -398,6 +414,12 @@ function frame(t) {
     overlay.tick(dt);
     view.render(game, dt);
     if (game.ended) finish();
+  } else if (state === 'tour') {
+    menuDt += dt;
+    if (menuDt >= 1 / 48) {
+      walk.run(menuDt);
+      menuDt = 0;
+    }
   } else if (state === 'home') {
     // The stationary preview does not need to drive a high refresh display at full rate.
     menuDt += dt;

@@ -56,7 +56,19 @@ export function mesh(parent, shape, color, x = 0, y = 0, z = 0) {
 
 export function block(parent, color, x, y, z, w, h, d, radius = 0) {
   const shape = radius ? new RoundedBoxGeometry(w, h, d, 2, radius) : new T.BoxGeometry(w, h, d);
-  return mesh(parent, shape, color, x, y, z);
+  if (color?.userData?.masonry && !radius) {
+    // Keep mortar spacing uniform on small towers and on the long sides of the halls.
+    const uv = shape.attributes.uv;
+    const widths = [d, d, w, w, w, w],
+      heights = [h, h, d, d, h, h];
+    for (let i = 0; i < 24; i++) {
+      const side = Math.floor(i / 4);
+      uv.setXY(i, (uv.getX(i) * widths[side]) / 4.65, (uv.getY(i) * heights[side]) / 4.65);
+    }
+  }
+  const o = mesh(parent, shape, color, x, y, z);
+  if (color?.userData?.masonry) o.castShadow = o.receiveShadow = true;
+  return o;
 }
 export function egg(parent, color, x, y, z, w, h, d, detail = 20) {
   const o = mesh(parent, new T.SphereGeometry(1, detail, Math.max(6, Math.floor(detail * 0.67))), color, x, y, z);
@@ -224,7 +236,7 @@ export function disposeTree(root) {
   if (!root) return;
   const assets = new Set();
   root.traverse((o) => {
-    if (o.isInstancedMesh) assets.add(o);
+    if (o.isInstancedMesh || o.userData.mirror) assets.add(o);
     if (o.geometry) assets.add(o.geometry);
     if (o.material) {
       assets.add(o.material);

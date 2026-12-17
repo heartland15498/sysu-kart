@@ -73,8 +73,12 @@ export function makeCourse(data, index) {
   const sector = (s) => {
     const m = mod(s, length);
     let i = 0;
-    while (source.markersM[i + 1] <= m) i++;
-    return spec.sectors[i];
+    while (i + 1 < spec.sectors.length && spec.sectors[i + 1][0] <= m) i++;
+    return spec.sectors[i][1];
   };
-  return { ...spec, index, length, half: source.widthM / 2, sample, curve, sector, shape };
+  // The old handling model and replay traces use a nominal ten-metre lane.
+  // Compress only lateral race coordinates, leaving the surveyed centreline and scenery in metres.
+  const raceScale = 0.72;
+  const road = (s, lane = 0) => sample(s, lane * raceScale);
+  return { ...spec, index, length, half: source.widthM / 2, sample, curve, sector, shape, raceScale, road };
 }

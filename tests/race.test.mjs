@@ -136,3 +136,37 @@ test('橙色跳台按速度起跳并落回路面', () => {
   assert.equal(p.airborne, false);
   assert.equal(p.altitude, 0);
 });
+
+test('街道横向显示比例不改变中心线与旧记录', () => {
+  for (const c of courses) {
+    for (let s = 0; s < c.length; s += 3) {
+      assert.deepEqual(c.road(s, 0), c.sample(s));
+      const a = c.road(s, -5),
+        b = c.road(s, 5);
+      assert.ok(Math.abs(Math.hypot(a.x - b.x, a.z - b.z) - 7.2) < 0.006);
+    }
+    for (let i = 0; i < c.sectors.length; i++) {
+      const [s, name] = c.sectors[i];
+      assert.ok(s >= 0 && s < c.length);
+      assert.equal(c.sector(s + 0.03), name);
+      if (i > 0) assert.ok(c.sectors[i - 1][0] < s);
+    }
+  }
+});
+
+test('单独建模的地标仍对应南校园楼体，防止静默错位', async () => {
+  const { anchors } = await import('../src/art/heritage.js');
+  const { views } = await import('../src/walk.js');
+  for (const [id, [x, z]] of Object.entries(anchors)) {
+    const outline = map.buildings[id];
+    const xs = outline.map((p) => p[0]),
+      zs = outline.map((p) => p[1]);
+    assert.ok(
+      x > Math.min(...xs) - 1 && x < Math.max(...xs) + 1 && z > Math.min(...zs) - 1 && z < Math.max(...zs) + 1,
+      '检查建筑 ' + id
+    );
+  }
+  assert.equal(new Set(views.map((p) => p[0])).size, 14);
+  assert.equal(views[0][0], '校训草坪');
+  assert.ok(views.every(([, , a, b, f]) => Math.hypot(a[0] - b[0], a[2] - b[2]) > 10 && f > 20 && f < 72));
+});

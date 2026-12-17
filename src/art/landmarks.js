@@ -1,10 +1,13 @@
+import { eastCampus } from './east.js';
+import { heritage } from './heritage.js';
+import { xingPavilion, memorialGarden, archway, inkSign } from './axis.js';
 import * as T from 'three';
 import { randomSource } from '../course.js';
-import { group, block, drum, egg, beam, mesh, triangles, panel, canvasMap, label } from './primitives.js';
+import { TAU, group, block, drum, egg, beam, mesh, triangles, panel, canvasMap, label } from './primitives.js';
 
-const brick = 0xbb5338,
-  terra = 0xd9774c,
-  red = 0x993c2c,
+const brick = 0xa15f49,
+  terra = 0xaf6d55,
+  red = 0x7c4936,
   cream = 0xffedc5;
 const trim = 0xf3ce99,
   tile = 0x246b60,
@@ -19,13 +22,13 @@ function brickMap() {
     512,
     512,
     (g) => {
-      g.fillStyle = '#bd7754';
+      g.fillStyle = '#b68a71';
       g.fillRect(0, 0, 512, 512);
       for (let j = 0; j < 32; j++) {
         for (let i = -1; i < 16; i++) {
           const x = i * 32 + (j % 2) * 16,
             y = j * 16;
-          g.fillStyle = 'hsl(' + (11 + rand() * 5) + ' 54% ' + (47 + rand() * 9) + '%)';
+          g.fillStyle = 'hsl(' + (13 + rand() * 6) + ' 36% ' + (45 + rand() * 10) + '%)';
           g.fillRect(x, y, 31, 15);
           g.fillStyle = '#ffc98752';
           g.fillRect(x, y, 31, 1);
@@ -36,8 +39,9 @@ function brickMap() {
     },
     true
   );
-  tex.repeat.set(1.5, 3.5);
-  return new T.MeshLambertMaterial({ map: tex });
+  const wall = new T.MeshLambertMaterial({ map: tex });
+  wall.userData.masonry = true;
+  return wall;
 }
 
 function roof(g, w, d, h, y, color = tile, hip = 0.72, ribs = false) {
@@ -156,12 +160,12 @@ function swasey(parent, mat) {
   block(g, mat, 0, 5.58, -0.08, 23.9, 10.6, 10.93);
   const nave = group(g, 0, 0, -12.35, Math.PI / 2);
   block(nave, mat, 0, 5.24, 0, 20.5, 10.48, 12.25);
-  roof(nave, 21.6, 13.6, 3.1, 10.67);
+  roof(nave, 21.6, 13.6, 2.47, 10.67);
   for (const e of [-1, 1]) {
     for (let i = -2; i <= 2; i++) windowUnit(nave, i * 3.65, 5.49, e * 6.15, 1.55, 4.8, true, e > 0 ? 0 : Math.PI);
   }
-  drum(g, brick, 0, 4.2, -22.7, 4.8, 8.4, 14);
-  drum(g, tile, 0, 9.6, -22.7, 0.14, 2.8, 14, 5.5);
+  southFront(parent, mat);
+
   roof(g, 30.2, 12.64, 2.82, 11.15, tile, 0.68, true);
   block(g, 0xa48f74, 0, 0.85, 0.03, 28.95, 1.7, 11.04);
   block(g, trim, 0, 1.9, 0, 29.18, 0.32, 11.33);
@@ -173,7 +177,7 @@ function swasey(parent, mat) {
     block(tower, mat, 0, 8.19, 0, 5.94, 12.4, 8.75);
     block(tower, 0x9c8772, 0, 0.95, 0, 6.12, 1.93, 8.84);
     block(tower, trim, 0, 2.02, 0, 6.25, 0.31, 8.99);
-    gable(tower, 6.04, 2.05, 14.25, 8.8, 0x204f49, mat);
+    gable(tower, 6.04, 2.56, 14.25, 8.8, 0x204f49, mat);
     for (const e of [-1, 1]) {
       block(tower, terra, 2.24 * e, 8.08, 4.45, 1.04, 12.01, 0.23);
       for (const [center, size] of [
@@ -212,58 +216,56 @@ function swasey(parent, mat) {
   mesh(g, new T.CircleGeometry(0.38, 24), cream, 0, 5.62, 5.69);
   block(g, dark, 0, 5.72, 5.73, 0.046, 0.27, 0.06);
   block(g, dark, 0.095, 5.62, 5.73, 0.22, 0.045, 0.06);
-  panel(g, label('怀 士 堂', '#21493d', '#ffe399'), 0, 6.87, 7.5, 3.26, 0.82);
+  for (const side of [-1, 1]) {
+    block(g, 0xb7aca0, side * 3.43, 5.788, 5.576, 1.07, 1.462, 0.137);
+    for (let j = 0; j < 6; j++)
+      block(g, 0x726b64, side * 3.43 + (j - 2.5) * 0.117, 5.807, 5.652, 0.017, 1.107, 0.012);
+    block(g, 0xbaa894, side * 4.254, 4.47, 7.495, 0.45, 0.94, 0.069);
+    panel(g, inkSign('懷士堂', '#bdac99', '#354738', true), side * 4.254, 4.48, 7.544, 0.37, 0.89);
+    block(g, 0x344747, side * 1.381, 4.63, 5.87, 0.23, 0.435, 0.206);
+    block(g, 0xffe5b5, side * 1.381, 4.65, 6.013, 0.14, 0.272, 0.113);
+    for (let i = 0; i < 10; i++)
+      block(g, 0xc1b3a7, side * 2.241, 0.41 + i * 0.204, 9.33 - 0.37 * i, 0.436, 0.86, 0.456);
+  }
+  const d = canvasMap(256, 256, (g) => {
+    g.fillStyle = '#b8ada1';
+    g.fillRect(0, 0, 256, 256);
+    g.strokeStyle = '#f3e7cc';
+    g.lineWidth = 9;
+    g.beginPath();
+    g.arc(128, 128, 110, 0, TAU);
+    g.stroke();
+    g.fillStyle = '#ebddc9';
+    g.font = 'bold 92px KaiTi';
+    g.textAlign = 'center';
+    g.fillText('中大', 128, 159);
+  });
+  mesh(g, new T.CircleGeometry(0.427, 32), d, 0, 5.62, 5.82);
   for (const side of [-1, 1]) {
     for (let i = 0; i < 5; i++)
       egg(g, i % 2 ? 0x618c2c : 0x4c882c, side * (6.1 + i * 2.17), 0.73, 8.97, 1.6, 1.0, 1.44, 9);
   }
 }
 
-function pavilion(parent) {
-  const g = group(parent, 17.07, 0, -34.99, Math.PI - 0.2);
-  for (let j = 0; j < 3; j++)
-    block(g, j === 2 ? cream : 0xc3ad93, 0, 0.13 + j * 0.24, 0, 9.8 - j * 0.66, 0.28, 9.8 - j * 0.66);
-  for (const a of [-1, 1])
-    for (const b of [-1, 1]) {
-      const x = 3.27 * a,
-        z = 3.27 * b;
-      drum(g, 0xad3a21, x, 3.33, z, 0.31, 5.31, 14);
-      drum(g, cream, x, 0.94, z, 0.49, 0.56);
-      for (const h of [5.05, 5.52]) block(g, pillar, x, h, z, 1.02, 0.29, 1.02);
-      beam(g, 0xa62c1f, [x, 4.32, z], [x - 1.4 * a, 5.58, z], 0.18);
-      beam(g, 0xa62c1f, [x, 4.32, z], [x, 5.58, z - 1.4 * b], 0.18);
-    }
-  for (const angle of [0, Math.PI / 2, Math.PI, 1.5 * Math.PI]) {
-    const rail = group(g, 0, 0, 0, angle);
-    block(rail, pillar, 0, 5.42, 3.27, 7.4, 0.58, 0.48);
-    block(rail, 0xeeb357, 0, 5.68, 3.28, 7.34, 0.072, 0.51);
-    panel(rail, label('惺 亭', '#243843', '#ffe29f'), 0, 4.96, 3.59, 1.98, 0.81);
-  }
-  roof(g, 10.45, 10.45, 4.27, 5.99, 0x374574, 1, true);
-  drum(g, 0xa4833b, 0, 10.55, 0, 0.075, 1.2);
-  egg(g, 0xe8ad37, 0, 10.89, 0, 0.28, 0.35, 0.28);
-  drum(g, 0x2f4c44, 0, 3.84, 0, 0.76, 2.08, 20, 1.22);
-  drum(g, 0xb7974c, 0, 2.81, 0, 1.3, 0.21);
-  beam(g, dark, [0, 4.8, 0], [0, 6.8, 0], 0.12);
-}
-
 function martin(parent, mat) {
   const g = group(parent, 65.78, 0, 18.79, -0.204);
-  block(g, mat, 0, 5.32, 0, 51.2, 10.66, 18.4);
+  block(g, mat, 0, 7.05, 0, 51.2, 14.1, 18.4);
   block(g, 0xac8c76, 0, 0.64, 0, 51.7, 1.28, 18.82);
   for (const y of [1.3, 5.89, 9.81]) block(g, trim, 0, y, 0, 51.66, 0.25, 18.86);
-  block(g, 0xf2c163, 0, 10.12, 0, 51.49, 0.82, 18.59);
-  roof(g, 53.1, 20.5, 4.46, 10.97, tile, 0.94);
+  block(g, 0xdcb57e, 0, 13.83, 0, 51.49, 0.55, 18.59);
+  roof(g, 53.1, 20.5, 4.46, 14.61, tile, 0.94);
   for (const side of [-1, 1]) {
     const face = group(g, 0, 0, 0, side > 0 ? 0 : Math.PI);
     for (let i = -7; i <= 7; i++) {
+      windowUnit(face, i * 3.38, 11.811, 9.23, 2.79, 2.683);
+      block(face, 0xedd49e, i * 3.38, 13.889, 9.59, 0.31, 0.83, 0.92);
       if (Math.abs(i) <= 1) continue;
-      windowUnit(face, i * 3.38, 3.63, 9.23, 1.46, 2.43, true);
-      windowUnit(face, i * 3.38, 7.72, 9.23, 1.46, 2.55);
+      windowUnit(face, i * 3.38, 3.63, 9.23, 2.56, 2.43, true);
+      windowUnit(face, i * 3.38, 7.72, 9.23, 2.71, 2.55);
       block(face, 0xffe39c, i * 3.38, 10.15, 9.59, 0.28, 0.84, 0.93);
     }
     for (let j = -2; j <= 2; j++) {
-      for (const y of [3.66, 7.8]) windowUnit(face, 25.65, y, j * 3.36, 1.5, 2.2, y < 5, Math.PI / 2);
+      for (const y of [3.66, 7.8, 11.76]) windowUnit(face, 25.65, y, j * 3.36, 1.5, 2.2, y < 5, Math.PI / 2);
     }
     block(face, red, 0, 5.2, 9.37, 9.88, 10.22, 0.71);
     for (let j = -1; j <= 1; j++) {
@@ -271,31 +273,248 @@ function martin(parent, mat) {
       windowUnit(face, j * 2.7, 2.45, 9.77, 2.1, 3.47, true, 0, 0x183235);
     }
     for (let j = -1.5; j <= 1.5; j++) block(face, trim, j * 2.7, 3.07, 10.02, 0.35, 5.29, 0.58);
-    panel(face, label('马 丁 堂', '#793c2b', '#fff3cd'), 0, 5.57, 10.4, 3.85, 0.86);
+    panel(face, inkSign('中山大学人类学系', '#e2dcd3', '#1d2930'), 0, 5.49, 10.39, 4.93, 0.71);
+    for (let i = 0; i < 7; i++) block(face, 0xb6a88e, 0, 0.097 + i * 0.18, 13.07 - i * 0.412, 6.06, 0.189, 0.419);
+    for (const e of [-1, 1]) {
+      block(face, 0xccbfaa, e * 3.12, 0.81, 11.92, 0.348, 0.58, 3.34).rotation.x = 0.362;
+      block(face, 0xc5b6a1, e * 3.12, 0.509, 13.49, 0.669, 1.08, 0.71);
+      block(face, 0x999890, e * 3.12, 1.036, 13.49, 0.72, 0.148, 0.78);
+      for (let j = 0; j < 6; j++) block(face, 0xb67558, (5.16 + j * 3.39) * e, 6.284, 9.345, 0.258, 10.85, 0.334);
+    }
+    if (side > 0) {
+      const lion = group(face, -6.37, 0, 14.786);
+      for (const [y, w, h] of [
+        [0.218, 1.66, 0.43],
+        [0.773, 1.415, 0.761],
+        [1.214, 1.72, 0.153],
+      ])
+        block(lion, 0xc4b8a2, 0, y, 0, w, h, w * 0.78);
+      egg(lion, 0xb2ac96, 0, 1.645, 0, 0.625, 0.43, 0.549, 11);
+      egg(lion, 0xbcb5a5, 0.135, 2.083, 0.309, 0.456, 0.441, 0.366, 11);
+      for (const e of [-1, 1]) {
+        egg(lion, 0xaea798, 0.136 + 0.254 * e, 2.325, 0.19, 0.229, 0.135, 0.177, 8);
+        egg(lion, 0x9e9a88, 0.116 + 0.162 * e, 2.056, 0.641, 0.069, 0.062, 0.035, 8);
+      }
+      egg(lion, 0xc1bdad, 0.116, 1.937, 0.601, 0.212, 0.113, 0.159, 9);
+    }
   }
 }
 
 export function landmarks(parent) {
   const mat = brickMap();
   swasey(parent, mat);
-  pavilion(parent);
+  xingPavilion(parent);
+  memorialGarden(parent);
+  archway(parent);
   martin(parent, mat);
-  const gym = group(parent, 268, 0, 116, 0.01);
-  block(gym, 0xe0c6a4, 0, 6.62, 0, 58.92, 13.24, 35);
-  for (let i = -6; i <= 6; i++) {
-    for (const side of [-1, 1]) {
-      block(gym, 0x417787, i * 4.3, 6.72, side * 17.63, 3.68, 10.78, 0.23);
-      block(gym, cream, i * 4.3 + 2.04, 6.6, side * 17.92, 0.45, 13.29, 0.7);
+  heritage(parent, { mat, roof, windowUnit });
+  eastCampus(parent, { mat, roof, windowUnit });
+}
+
+// The south approach is the view seen from the campus gate. It is the opposite
+// side to the twin towers, with a faceted apse, a planted oval and gold motto.
+function southFront(root, mat) {
+  const g = group(root, -29.23, 0, 206.7, -0.163);
+  const roofGreen = 0x447458;
+  const center = group(g, 0, 0, -2.8);
+  center.scale.y = 0.76;
+  block(center, mat, 0, 5.38, -1.2, 17.88, 10.8, 8.6);
+  block(center, 0x877769, 0, 0.811, -1.26, 18.1, 1.65, 8.76);
+  roof(center, 19.34, 11.75, 3.35, 10.89, roofGreen, 0.77, true);
+  const r = 7.36,
+    n = 12;
+  drum(center, mat, 0, 4.89, 0.29, r, 9.78, n).rotation.y = Math.PI / n;
+  drum(center, 0x918479, 0, 0.675, 0.29, r + 0.13, 1.35, n).rotation.y = Math.PI / n;
+  drum(center, 0xc6bfb1, 0, 1.445, 0.29, r + 0.17, 0.19, n).rotation.y = Math.PI / n;
+  drum(center, 0x654337, 0, 9.584, 0.29, r + 0.21, 0.57, n).rotation.y = Math.PI / n;
+  drum(center, 0xe2d1ad, 0, 9.876, 0.29, r + 0.6, 0.236, n).rotation.y = Math.PI / n;
+  const cap = drum(center, roofGreen, 0, 11.451, 0.29, 0.447, 3.172, n, r + 0.84);
+  cap.rotation.y = Math.PI / n;
+  for (let i = 0; i < n; i++) {
+    const a = ((i + 0.5) * TAU) / n;
+    beam(
+      center,
+      0x63856b,
+      [0.38 * Math.sin(a), 13.1, 0.29 + 0.38 * Math.cos(a)],
+      [(r + 0.977) * Math.sin(a), 10.006, 0.29 + (r + 0.977) * Math.cos(a)],
+      0.124
+    );
+  }
+  for (let i = -3; i <= 3; i++) {
+    const f = group(center, 0, 0, 0.29, (i * TAU) / n);
+    const z = r * Math.cos(Math.PI / n);
+    windowUnit(f, 0, 5.06, z + 0.018, 1.324, 4.86, true, 0, 0x293735);
+    for (let y = 3.22; y < 7.8; y += 0.64) block(f, 0x3b362b, 0, y, z + 0.187, 1.29, 0.061, 0.052);
+    block(f, 0xb2a28c, 0, 2.303, z + 0.138, 1.833, 0.179, 0.382);
+    for (const e of [-1, 1]) block(f, terra, e * 1.74, 5.42, z, 0.239, 7.96, 0.243);
+    for (let j = -4; j <= 4; j++) {
+      const x = j * 0.421;
+      beam(f, 0x624633, [x, 9.36, z], [x, 9.91, z + 0.737], 0.081, 0.08, 6);
+      beam(f, 0x779481, [x, 10.057, z + 0.73], [x * 0.066, 13.062, 0.49], 0.043, 0.032, 5);
     }
   }
-  roof(gym, 61.5, 38.1, 3.49, 13.76);
-  panel(gym, label('英 东 体 育 馆', '#873c28', '#ffe6a2'), 0, 9.28, 18.34, 14.2, 2.28);
-  for (const e of [-1, 1]) {
-    const wing = group(parent, 156.1 + e * 5.45, 0, -50.6 + e * 24.94, -0.21);
-    block(wing, 0xe0c3a1, 0, 12.25, 0, 60.2, 24.5, 46.2);
-    for (let k = 0; k < 5; k++) block(wing, 0x468098, 0, 3.29 + k * 4.38, 0, 60.54, 2.39, 46.61);
-    for (let j = -4; j <= 4; j++) block(wing, cream, -30.38, 12.12, j * 5.22, 0.68, 24.45, 0.75);
-    block(wing, 0xf7ead8, 0, 24.68, 0, 62, 0.6, 48);
-    if (e === 1) panel(wing, label('中 山 大 学 图 书 馆', '#284a45'), 0, 18.7, 23.64, 24, 3.8);
+  for (let i = -1; i <= 1; i++) {
+    const tw = group(center, i * 4.867, 0, i === 0 ? 1.15 : 3.46);
+    const y = i === 0 ? 15.27 : 13.14;
+    drum(tw, 0x573b30, 0, y - 1.17, 0, 0.953, 3.168, 9);
+    drum(tw, 0x42332d, 0, y - 0.11, 0, 0.992, 1.11, 8);
+    drum(tw, 0xac9b86, 0, y - 0.988, 0, 1.047, 0.612, 8);
+    drum(tw, 0x523e2f, 0, y + 0.421, 0, 1.14, 0.156, 8);
+    drum(tw, roofGreen, 0, y + 0.996, 0, 0.093, 1.165, 8, 1.35);
+    for (let q = 0; q < 8; q++) {
+      const a = (q * Math.PI) / 4;
+      beam(tw, 0x779581, [1.311 * Math.sin(a), y + 0.464, 1.311 * Math.cos(a)], [0, y + 1.626, 0], 0.057);
+    }
+    egg(tw, 0x465647, 0, y + 1.712, 0, 0.136, 0.201, 0.136, 10);
   }
+  const garden = group(g, 0, 0, 10.99);
+  const words = ['篤行', '明辨', '慎思', '審問', '博學', '校訓'];
+  for (let i = 0; i < 6; i++) {
+    const x = (i - 2.5) * 3.07;
+    const z = 1.147 - x * x * 0.021;
+    drum(garden, 0x87877e, x, 3.48, z, 0.032, 6.95, 7);
+    for (let j = 0; j < 2; j++) {
+      const char = words[i][j];
+      const txt = canvasMap(196, 196, (ctx, w, h) => {
+        ctx.font = '900 160px KaiTi, STKaiti, "Microsoft YaHei",serif';
+        ctx.textBaseline = 'middle';
+        ctx.textAlign = 'center';
+        ctx.lineJoin = 'round';
+        ctx.strokeStyle = '#603c10';
+        ctx.lineWidth = 7;
+        ctx.strokeText(char, w / 2, 111);
+        const color = ctx.createLinearGradient(0, 0, 50, h);
+        color.addColorStop(0, '#e7aa26');
+        color.addColorStop(0.45, '#fff2a5');
+        color.addColorStop(0.66, '#d99a23');
+        color.addColorStop(1, '#ffd467');
+        ctx.fillStyle = color;
+        ctx.fillText(char, w / 2, 105);
+      });
+      const y = 6.537 - j * 2.23;
+      panel(garden, txt, x, y, z + 0.066, 1.635, 1.89);
+    }
+  }
+  drum(garden, 0x8e8d80, -10.216, 2.258, -0.82, 0.034, 4.461, 7);
+  for (let i = 0; i < 2; i++) {
+    const small = canvasMap(160, 160, (ctx, w, h) => {
+      ctx.fillStyle = '#f9ce65';
+      ctx.strokeStyle = '#79552b';
+      ctx.lineWidth = 5.6;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.font = 'bold 139px KaiTi,serif';
+      ctx.strokeText('孫文'[i], 80, 88);
+      ctx.fillText('孫文'[i], 80, 88);
+    });
+    panel(garden, small, -10.23, 4.192 - i * 1.603, -0.72, 1.287, 1.296);
+  }
+  // A simplified green-and-white roundel, painted here rather than embedded from a photograph.
+  const seal = canvasMap(768, 768, (ctx, w, h) => {
+    ctx.translate(w / 2, h / 2);
+    ctx.fillStyle = '#f4f2de';
+    ctx.fillRect(-384, -384, 768, 768);
+    ctx.strokeStyle = ctx.fillStyle = '#006247';
+    for (const [r, l] of [
+      [369, 12],
+      [346, 4],
+      [230, 9],
+      [216, 3],
+    ]) {
+      ctx.beginPath();
+      ctx.arc(0, 0, r, 0, TAU);
+      ctx.lineWidth = l;
+      ctx.stroke();
+    }
+    const arcText = (txt, angle, span, r, font, bottom = false) => {
+      ctx.font = font;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      Array.from(txt).forEach((t, i) => {
+        ctx.save();
+        ctx.rotate(angle + span * (i / (txt.length - 1) - 0.5));
+        ctx.translate(0, -r);
+        if (bottom) ctx.rotate(Math.PI);
+        ctx.fillText(t, 0, 0);
+        ctx.restore();
+      });
+    };
+    arcText('中山大学', 0, 2.53, 284, '900 100px KaiTi,"Microsoft YaHei"');
+    arcText('SUN YAT-SEN UNIVERSITY', Math.PI, -2.94, 290, 'bold 46px Georgia,serif', true);
+    ctx.strokeStyle = '#006448';
+    ctx.lineWidth = 11;
+    for (let i = 0; i < 4; i++) {
+      ctx.save();
+      ctx.rotate((i * Math.PI) / 2);
+      ctx.beginPath();
+      ctx.arc(0, -94, 98, Math.PI * 0.985, TAU + 0.054);
+      ctx.stroke();
+      ctx.restore();
+    }
+    ctx.fillStyle = '#0b654c';
+    ctx.fillRect(-112, 8, 224, 82);
+    ctx.fillRect(-41, -81, 82, 126);
+    ctx.beginPath();
+    ctx.moveTo(-56, -72);
+    ctx.lineTo(0, -132);
+    ctx.lineTo(56, -72);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillRect(-143, 86, 286, 12);
+    ctx.fillRect(-112, 109, 224, 8);
+    ctx.fillStyle = '#f1f2da';
+    ctx.beginPath();
+    ctx.arc(0, -48, 15, 0, TAU);
+    ctx.fill();
+    for (let i = -5; i <= 5; i++) {
+      ctx.fillRect(i * 19 - 5, 27, 9, 21);
+      ctx.fillRect(i * 19 - 5, 59, 9, 19);
+    }
+    ctx.fillRect(-121, 15, 242, 6);
+    ctx.fillStyle = '#076243';
+    ctx.font = 'bold 44px Georgia';
+    ctx.fillText('1924', 0, 149);
+  });
+  const badge = group(garden, 0, 1.704, 3.061);
+  badge.rotation.x = -0.743;
+  drum(badge, 0x8d9289, 0, 0, -0.103, 1.92, 0.256, 48).rotation.x = Math.PI / 2;
+  mesh(badge, new T.CircleGeometry(1.887, 64), new T.MeshBasicMaterial({ map: seal }), 0, 0, 0.041);
+  const rnd = randomSource(7623);
+  const bed = drum(garden, 0x894537, 0, 0.002, 3.51, 4.28, 0.147, 56);
+  bed.scale.z = 0.66;
+  for (let j = 0; j < 70; j++) {
+    const a = j * 2.399,
+      r = Math.sqrt(rnd());
+    egg(
+      garden,
+      j % 3 ? 0x783442 : 0x98334d,
+      Math.cos(a) * 4.1 * r,
+      0.21,
+      4 + Math.sin(a) * 1.971 * r,
+      0.527,
+      0.219,
+      0.37,
+      8
+    );
+  }
+  for (let j = 0; j < 60; j++) {
+    const a = (j * TAU) / 60,
+      x = Math.cos(a) * 9.88,
+      z = Math.sin(a) * 4.86;
+    egg(garden, j % 3 === 0 ? 0x345e28 : 0x527327, x, 0.32, z, 0.927, 0.517, 0.78, 8);
+    for (let k = 0; k < 3; k++)
+      egg(
+        garden,
+        j % 2 ? 0xd06131 : 0xdd8d43,
+        x + rnd() - 0.5,
+        0.707 + rnd() * 0.128,
+        z + rnd() - 0.5,
+        0.148,
+        0.098,
+        0.12,
+        7
+      );
+  }
+  for (let j = 0; j < 7; j++)
+    egg(garden, j % 2 ? 0x43722a : 0x5e8029, 3.17 * (j - 3), 0.836, -1.782, 1.43, 1.206, 1.49, 13);
 }

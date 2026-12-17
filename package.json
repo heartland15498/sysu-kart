@@ -1,7 +1,7 @@
 {
   "name": "sysu-kart",
   "private": true,
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "中大飞车 · 康乐园的卡丁车比赛",
   "type": "module",
   "engines": {

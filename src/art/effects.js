@@ -39,8 +39,9 @@ export function pickups(parent, race) {
   });
   const boxes = race.crates.map((box) => {
     const cube = collectible(glass, question, parent);
-    const v = c.sample(box.s, box.d);
-    cube.position.set(v.x, 1.13, v.z);
+    const v = c.road(box.s, box.d);
+    cube.scale.setScalar(c.raceScale * 0.91);
+    cube.position.set(v.x, 0.86, v.z);
     return cube;
   });
   const planes = new Map();
@@ -51,7 +52,7 @@ export function pickups(parent, race) {
       g.visible = box.cool <= 0 && ds > -15 && ds < 147;
       if (g.visible) {
         g.rotation.set(0.092, t * 1.55, 0.105);
-        g.position.y = 1.13 + Math.sin(t * 3.8 + i) * 0.112;
+        g.position.y = 0.86 + Math.sin(t * 3.8 + i) * 0.092;
       }
     });
     for (const [flight, g] of planes) {
@@ -78,8 +79,8 @@ export function pickups(parent, race) {
         planes.set(flight, g);
       }
       const o = planes.get(flight),
-        p = c.sample(flight.s, flight.d);
-      o.position.set(p.x, 1.54 + Math.sin(flight.age * 6) * 0.19, p.z);
+        p = c.road(flight.s, flight.d);
+      o.position.set(p.x, 1.22 + Math.sin(flight.age * 6) * 0.19, p.z);
       o.rotation.set(-0.103, p.yaw, Math.sin(5 * flight.age) * 0.4, 'YXZ');
     }
   }
@@ -137,7 +138,7 @@ export function sparks(parent, course) {
       const side = i % 2 ? 1 : -1,
         strength = 1 - part;
       const off = k.d + side * (0.8 + part * v * 1.09);
-      const pos = course.sample(k.s - 0.73 - part * (2 + w * 3), off);
+      const pos = course.road(k.s - 0.53 - part * (1.85 + w * 2.45), off);
       const h = Math.sin(part * Math.PI) * v * 0.54;
       p.position.set(pos.x, 0.12 + h, pos.z);
       p.scale.set(0.029, 0.048, 0.23).multiplyScalar(strength * (1 + v));

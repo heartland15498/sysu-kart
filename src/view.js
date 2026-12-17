@@ -77,6 +77,7 @@ export function createView(canvas, map, courses, initialQuality) {
   const sunCenter = new T.Vector3();
   let quality = initialQuality,
     menu = true,
+    walkShot = null,
     width = 1,
     height = 1;
   let course,
@@ -121,12 +122,16 @@ export function createView(canvas, map, courses, initialQuality) {
   function buildWorld(index) {
     if (course?.index === index) return;
     disposeTree(road?.root);
-    disposeTree(art?.root);
+    disposeTree(road?.deck);
     course = courses[index];
-    art = campus(scene, map, course);
+    // The two layouts share the campus. Both racing envelopes are kept clear.
+    if (!art) art = campus(scene, map, courses[1], courses[0]);
     road = racetrack(scene, course);
+    road.deck.traverse((o) => {
+      if (o.isMesh) art.light.use(o.material);
+    });
     nearby = [];
-    for (const o of [road.root, art.root]) {
+    for (const o of [road.root, road.deck, art.root]) {
       o.updateWorldMatrix(true, true);
       o.traverse((node) => {
         if (!node.isMesh) return;
@@ -164,6 +169,9 @@ export function createView(canvas, map, courses, initialQuality) {
     }
     buildWorld(index);
     menu = true;
+    walkShot = null;
+    road.root.visible = false;
+    road.deck.visible = false;
     showroom.visible = true;
     if (previewId !== driver) {
       disposeTree(preview?.root);
@@ -171,6 +179,9 @@ export function createView(canvas, map, courses, initialQuality) {
       previewBorn = timer;
       previewId = driver;
     }
+    const front = index === 1;
+    showroom.position.set(front ? -17.33 : -40.3, 0.027, front ? 134.5 : 263.14);
+    showroom.rotation.y = front ? -0.155 : Math.PI - 0.19;
     preview.root.visible = true;
     preview.root.position.copy(showroom.position);
   }
@@ -178,6 +189,9 @@ export function createView(canvas, map, courses, initialQuality) {
     buildWorld(race.course.index);
     if (stage) disposeTree(stage);
     menu = false;
+    walkShot = null;
+    road.root.visible = true;
+    road.deck.visible = true;
     showroom.visible = preview.root.visible = false;
     stage = group(scene);
     racers = race.grid.map((k) => kart(stage, drivers[k.id], k.id + 1, k.human));
@@ -193,6 +207,8 @@ export function createView(canvas, map, courses, initialQuality) {
         node.material.depthWrite = false;
       });
     }
+    for (const car of racers) car.root.scale.setScalar(course.raceScale);
+    if (ghost) ghost.root.scale.setScalar(course.raceScale);
     drawPickups = pickups(stage, race);
     drawSparks = sparks(stage, course);
     frameNo = 0;
@@ -204,36 +220,37 @@ export function createView(canvas, map, courses, initialQuality) {
     const pos = showroom.position;
     const scale = mobile ? Math.max(1, 0.65 / aspect) : Math.max(1, 1.3 / aspect);
     const arc = t * 0.33;
-    const yaw = -0.154 + 0.048 * Math.sin(arc);
-    const radius = (mobile ? 5.4 : 5.25) * scale;
-    const offset = mobile ? 0 : (0.65 + 0.28 * aspect) * scale;
-    const lookHeight = mobile ? 1.21 : 1.39;
+    const yaw = showroom.rotation.y + (course.index === 0 && !mobile ? -0.057 : 0) + 0.018 * Math.sin(arc);
+    const radius = (mobile ? 5.4 : 5.65) * scale;
+    const offset = mobile ? 0 : (0.78 + 0.302 * aspect) * scale;
+    const lookHeight = mobile ? 1.21 : 1.31;
     target.set(pos.x + offset * Math.cos(yaw), lookHeight, pos.z - offset * Math.sin(yaw));
     camera.position.set(
       target.x - Math.sin(yaw) * radius,
-      mobile ? 1.45 : 1.61 + Math.cos(arc) * 0.036,
+      mobile ? 1.44 : 1.731 + Math.cos(arc) * 0.035,
       target.z - Math.cos(yaw) * radius
     );
     camera.fov = mobile ? 60 : 42;
     camera.clearViewOffset();
     camera.lookAt(target);
     if (mobile) camera.setViewOffset(width, height, 0, Math.round(height * 0.134), width, height);
-    preview.root.rotation.y = 2.251 + 0.066 * Math.sin(arc) - 0.44 * Math.exp(-(timer - previewBorn) * 6);
+    preview.root.rotation.y =
+      showroom.rotation.y + 2.413 + 0.066 * Math.sin(arc) - 0.44 * Math.exp(-(timer - previewBorn) * 6);
     preview.update({ turn: 0.17 }, t, true);
     sunCenter.copy(pos);
   }
   function follow(race, elapsed, dt) {
     const k = race.player,
-      a = course.sample(k.s, k.d);
+      a = course.road(k.s, k.d);
     const portrait = camera.aspect < 0.94;
     const pre = limit((race.countdown - 0.35) / 2.65, 0, 1);
     const mode = cameraMode;
-    const distance = [5.76, 8.23, 3.12][mode] + pre * 2.72 + (portrait ? 0.86 : 0);
+    const distance = ([6.08, 9.1, 3.5][mode] + pre * 2.35 + (portrait ? 0.94 : 0)) * course.raceScale;
     const side = mode === 2 ? -1.27 : 0;
     const offset = limit(k.d * (mode === 2 ? 0.82 : 0.75) + side, -3.94, 3.94);
-    const behind = course.sample(k.s - distance, offset);
-    const front = course.sample(k.s + (mode === 2 ? 5.8 : 7.7) + k.speed * 0.068, k.d * 0.74 + side * 0.32);
-    const baseFov = portrait ? 79 : [62, 55, 73][mode];
+    const behind = course.road(k.s - distance, offset);
+    const front = course.road(k.s + (mode === 2 ? 4.9 : 6.4) + k.speed * 0.048, k.d * 0.74 + side * 0.32);
+    const baseFov = portrait ? 79 : [58, 52, 70][mode];
     const fov = baseFov + k.speed * 0.12 + (k.boost > 0 ? 6.2 : 0);
     if (frameNo < 1) camera.fov = fov;
     camera.fov = decay(camera.fov, fov, 6, dt);
@@ -241,10 +258,10 @@ export function createView(canvas, map, courses, initialQuality) {
     // The high camera ducks before crossing the start gantry (bottom of lights at 4.45 m).
     const gantry = Math.max(0, 1 - Math.abs(race.delta(k.s - distance, 0)) / 14);
     const duck = mode === 1 ? gantry * gantry * (3 - 2 * gantry) * 1.62 : 0;
-    const rise = [3.06, 5.28, 0.89][mode] + pre * 1.41 - duck;
+    const rise = ([3.03, 5.45, 0.99][mode] + pre * 1.31 - duck) * course.raceScale;
     const bump = k.impact * 0.087 * Math.sin(timer * 96);
-    camera.position.set(behind.x, rise + bump + k.altitude * 0.56, behind.z);
-    camera.lookAt(front.x, (mode === 2 ? 0.72 : 0.56) + k.altitude * 0.37, front.z);
+    camera.position.set(behind.x, rise + bump + k.altitude * 0.4, behind.z);
+    camera.lookAt(front.x, (mode === 2 ? 0.58 : 0.38) + k.altitude * 0.27, front.z);
     camera.rotateZ(-k.turn * 0.022 - k.drift * 0.019);
     if (portrait) camera.setViewOffset(width, height, 0, height * 0.042, width, height);
     sunCenter.set(a.x + a.tx * 11, 0, a.z + a.tz * 11);
@@ -258,7 +275,7 @@ export function createView(canvas, map, courses, initialQuality) {
       car.root.visible =
         state.human || (Math.abs(gap) < (quality ? 168 : 116) && !blocked && state.finish === null);
       if (!car.root.visible) continue;
-      const p = course.sample(state.s, state.d);
+      const p = course.road(state.s, state.d);
       car.root.position.set(p.x, 0.017, p.z);
       car.root.rotation.y = p.yaw - state.turn * 0.128 - state.drift * 0.318 - (TAU * state.hit) / 0.62;
       car.update(state, timer + 0.49 * i, false, race.ended && state.human);
@@ -267,7 +284,7 @@ export function createView(canvas, map, courses, initialQuality) {
       const frame = ghostAt(lastBest, race.elapsed);
       ghost.root.visible = !!frame && Math.abs(frame.s - k.s) < 116 && Math.abs(frame.s - k.s) > 2.15;
       if (ghost.root.visible) {
-        const p = course.sample(frame.s, frame.d);
+        const p = course.road(frame.s, frame.d);
         ghost.root.position.set(p.x, 0.021, p.z);
         ghost.root.rotation.y = p.yaw;
         ghost.update({ wheel: frame.s / 0.325 }, timer);
@@ -277,13 +294,39 @@ export function createView(canvas, map, courses, initialQuality) {
     drawSparks(k, elapsed);
     frameNo++;
   }
+  function walk(spot, pan, tilt, zoom) {
+    if (!walkShot) {
+      road.root.visible = false;
+      road.deck.visible = false;
+      preview.root.visible = showroom.visible = false;
+    }
+    walkShot = { spot, pan, tilt, zoom };
+  }
+  function visit() {
+    const { spot, pan, tilt, zoom } = walkShot;
+    const [, , origin, destination, fov] = spot;
+    const [x, y, z] = origin,
+      dx = destination[0] - x,
+      dy = destination[1] - y,
+      dz = destination[2] - z;
+    const az = Math.atan2(dx, dz) - pan;
+    const el = limit(Math.atan2(dy, Math.hypot(dx, dz)) + tilt, -1.23, 1.28);
+    camera.clearViewOffset();
+    const fit = camera.aspect < 1 ? Math.min(1.86, 1.2 / camera.aspect) : 1;
+    camera.fov = limit(fov * zoom * fit, 18, 93);
+    camera.position.set(x, y, z);
+    camera.lookAt(x + Math.sin(az) * Math.cos(el), y + Math.sin(el), z + Math.cos(az) * Math.cos(el));
+    sunCenter.set(x + 17 * Math.sin(az), 0, z + 17 * Math.cos(az));
+  }
   function render(race, dt) {
     timer += dt;
-    if (menu) menuCamera(timer);
+    if (walkShot) visit();
+    else if (menu) menuCamera(timer);
     else follow(race, timer, dt);
     camera.updateProjectionMatrix();
     cull(sunCenter.x, sunCenter.z);
     art.time.value = timer;
+    art.time.quality = quality;
     sky.update(camera, timer, sunCenter, quality);
     driftLeaves(sunCenter, timer);
     road.update(timer, menu ? 0 : race.countdown);
@@ -292,6 +335,7 @@ export function createView(canvas, map, courses, initialQuality) {
   resize();
   return {
     resize,
+    walk,
     show,
     start,
     render,

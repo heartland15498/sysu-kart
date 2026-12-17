@@ -11,11 +11,12 @@ export function clearanceScan() {
     road.get(id).push([s, x, z]);
   }
   const planes = [
-    [0.38, 4.87],
-    [1.26, 4.82],
-    [2.15, 4.64],
-    [3.1, 3.49],
-    [5.3, 3.47],
+    [0.31, 3.64],
+    [0.92, 3.59],
+    [1.66, 3.56],
+    [2.24, 2.98],
+    [3.96, 2.94],
+    [4.9, 2.95],
   ];
   const close = new Map();
   const v = new Array(3).fill(null).map(() => campus.position.clone());
@@ -54,7 +55,7 @@ export function clearanceScan() {
 
   function scan(geometry, transform, kind) {
     const box = geometry.boundingBox.clone().applyMatrix4(transform);
-    if (box.min.y > 5.3 || box.max.y < 0.38) return;
+    if (box.min.y > 5.3 || box.max.y < 0.31) return;
     if (box.max.x - box.min.x < 10 && box.max.z - box.min.z < 10) {
       const key0 = key((box.min.x + box.max.x) / 2, (box.min.z + box.max.z) / 2);
       let relevant = false;
