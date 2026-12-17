@@ -2,7 +2,7 @@
 
 开着卡丁车穿过康乐园。选一只校园猫，在逸仙路发车，沿怀士堂外侧漂移，或从康乐路加速驶向园东湖。
 
-**[下载离线游戏](https://github.com/heartland15498/sysu-kart/releases/download/v0.2.0/sysu-kart.html)**　·　[43 秒实机预览](https://github.com/heartland15498/sysu-kart/releases/download/v0.2.0/sysu-kart-preview.mp4)　·　[14 处新旧对比](https://github.com/heartland15498/sysu-kart/releases/download/v0.2.0/sysu-kart-compare.html)　·　[版本说明](https://github.com/heartland15498/sysu-kart/releases/tag/v0.2.0)
+**[下载离线游戏](https://github.com/heartland15498/sysu-kart/releases/download/v0.2.1/sysu-kart.html)**　·　[竞速实机预览](https://github.com/heartland15498/sysu-kart/releases/download/v0.2.1/sysu-kart-preview.mp4)　·　[14 处新旧对比](https://github.com/heartland15498/sysu-kart/releases/download/v0.2.0/sysu-kart-compare.html)　·　[版本说明](https://github.com/heartland15498/sysu-kart/releases/tag/v0.2.1)
 
 ![选车界面，阿橘和绿色卡丁车停在怀士堂南面的校训草坪前](docs/cover.jpg)
 
@@ -12,11 +12,9 @@
 |:---:|:---:|
 | ![惺亭前的六车发车区](docs/grid.jpg) | ![园东湖的临水建筑与倒影](docs/lake.jpg) |
 
-## 先逛一圈
+## 康乐园赛道
 
-点首页右上角的「校园漫游」或按 **T**，可在 14 个地点停下来环顾。拖动看四周，滚轮缩放，点下方地名选择地点。试试按 **H** 隐藏界面地名，让同学猜眼前是哪一站。按空格可以自动导览。
-
-[实景校对记录](docs/campus.md) 整理了各处参考照片、路线的游戏化处理和未核实的地方。比赛与漫游共用同一份校园场景，短环的选车背景是校训草坪，长环的背景是怀士堂北面双塔。
+两条赛道共用同一份校园场景。短环的选车背景是校训草坪，长环的背景是怀士堂北面双塔。[实景校对记录](docs/campus.md) 整理了各处参考照片、路线的游戏化处理和未核实的地方。
 
 | 逸仙路 | 惺亭 |
 | :---: | :---: |

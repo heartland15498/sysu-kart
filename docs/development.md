@@ -35,10 +35,9 @@
 
 ## 南校园场景
 
-- [walk.js](../src/walk.js) 记录各个观察点的相机、目标、视野角及操作。切换漫游时隐藏比赛组件，复用同一校园和日照。
 - [campus.js](../src/art/campus.js) 同时索引两条路线，树木、路灯和设施布置时避开两个行车范围。[grove.js](../src/art/grove.js) 生成树干和叶簇，[lightmaps.js](../src/art/lightmaps.js) 给路面与草地提供同一份树荫分布。[streets.js](../src/art/streets.js) 放置路灯、停车点和路牌等细节。
 - [axis.js](../src/art/axis.js)、[landmarks.js](../src/art/landmarks.js)、[heritage.js](../src/art/heritage.js) 负责中轴景观、红楼与西侧建筑，[east.js](../src/art/east.js) 负责东区。高清模式仅在接近园东湖且水面可见时绘制反射，流畅模式关闭反射和实时阴影。
-- [场景与实景的对照说明](campus.md) 包括重点照片来源及取舍。修改建筑或植被后要复看漫游点位和比赛路段，避免遮挡地标。
+- [场景与实景的对照说明](campus.md) 包括重点照片来源及取舍。修改建筑或植被后要复看选车背景和比赛路段，避免遮挡地标。
 
 ## 验收
 

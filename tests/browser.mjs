@@ -66,27 +66,11 @@ try {
   const release = await newGame({ viewport: { width: 1440, height: 810 } }, false);
   assert.equal(await release.evaluate(() => typeof window.driveTest), 'undefined');
   await snapshot(release, 'title');
-  await release.click('#walkStart');
-  await release.locator('#tourPanel').waitFor();
-  assert.equal(await release.locator('#tourStops button').count(), 14);
-  await release.click('#tourNames');
-  assert.equal(await release.locator('#tourName').innerText(), '猜猜这里是哪里');
-  await release.click('#tourIndex');
-  await release.locator('#tourStops button').nth(3).click();
-  await release.keyboard.press('h');
-  assert.equal(await release.locator('#tourName').innerText(), '惺亭');
-  await release.mouse.move(614, 343);
-  await release.mouse.down();
-  await release.mouse.move(731, 382, { steps: 6 });
-  await release.mouse.up();
-  await release.mouse.wheel(0, -140);
-  await release.click('#tourReset');
-  await release.click('#tourPlay');
-  await release.waitForFunction(() => document.getElementById('tourName').innerText === '中山先生像');
-  await release.click('#tourPlay');
-  await release.keyboard.press('Escape');
-  await release.locator('#start').waitFor();
-  console.log('✓ Campus tour, manual view, blind labels, autoplay and return');
+  assert.deepEqual(await release.locator('#home nav button').evaluateAll(list => list.map(b => b.id)), [
+    'audio', 'settings', 'fullscreen', 'help',
+  ]);
+  await release.keyboard.press('t');
+  assert.ok(await release.locator('#start').isVisible());
   await release.click('#help');
   await release.click('#dialog .primary');
   await release.click('#settings');
@@ -111,20 +95,7 @@ try {
     window.originalCampus = window.driveTest.environment.campus;
   });
   await p.keyboard.press('t');
-  for (let j = 0; j < 14; j++) {
-    if (j) await p.keyboard.press('ArrowRight');
-    await p.waitForFunction(
-      (j) => document.getElementById('tourCount').innerText.startsWith(String(j + 1).padStart(2, '0')),
-      j
-    );
-    assert.ok(
-      await p.evaluate(() => window.driveTest.state === 'tour' && !window.driveTest.environment.track.visible)
-    );
-    if ([0, 1, 2, 3, 5, 7, 10, 12, 13].includes(j)) await snapshot(p, 'tour-' + j);
-  }
-  await p.keyboard.press('ArrowRight');
-  assert.equal(await p.locator('#tourName').innerText(), '校训草坪');
-  await p.click('#tourBack');
+  assert.equal((await inspect(p)).state, 'home');
   for (let i = 0; i < 2; i++) {
     if (i) await p.click('#next');
     assert.ok(await p.evaluate(() => window.originalCampus === window.driveTest.environment.campus));
@@ -219,16 +190,7 @@ try {
     deviceScaleFactor: 1,
   });
   await snapshot(phone, 'phone');
-  await phone.locator('#walkStart').tap();
-  await phone.locator('#tourNames').tap();
-  await phone.locator('#tourNext').tap();
-  assert.equal(await phone.locator('#tourCount').innerText(), '02 / 14');
-  await phone.locator('#tourIndex').tap();
-  await phone.locator('#tourStops button').nth(12).tap();
-  await phone.locator('#tourNames').tap();
-  assert.equal(await phone.locator('#tourName').innerText(), '园东湖');
-  await snapshot(phone, 'phone-tour');
-  await phone.locator('#tourBack').tap();
+  assert.equal(await phone.locator('#home nav button').count(), 4);
   assert.equal((await inspect(phone)).state, 'home');
   await phone.locator('#drivers button').nth(2).tap();
   await phone.locator('#start').tap();

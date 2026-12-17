@@ -156,7 +156,6 @@ test('街道横向显示比例不改变中心线与旧记录', () => {
 
 test('单独建模的地标仍对应南校园楼体，防止静默错位', async () => {
   const { anchors } = await import('../src/art/heritage.js');
-  const { views } = await import('../src/walk.js');
   for (const [id, [x, z]] of Object.entries(anchors)) {
     const outline = map.buildings[id];
     const xs = outline.map((p) => p[0]),
@@ -166,7 +165,4 @@ test('单独建模的地标仍对应南校园楼体，防止静默错位', async
       '检查建筑 ' + id
     );
   }
-  assert.equal(new Set(views.map((p) => p[0])).size, 14);
-  assert.equal(views[0][0], '校训草坪');
-  assert.ok(views.every(([, , a, b, f]) => Math.hypot(a[0] - b[0], a[2] - b[2]) > 10 && f > 20 && f < 72));
 });

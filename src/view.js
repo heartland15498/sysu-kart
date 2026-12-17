@@ -77,7 +77,6 @@ export function createView(canvas, map, courses, initialQuality) {
   const sunCenter = new T.Vector3();
   let quality = initialQuality,
     menu = true,
-    walkShot = null,
     width = 1,
     height = 1;
   let course,
@@ -169,7 +168,6 @@ export function createView(canvas, map, courses, initialQuality) {
     }
     buildWorld(index);
     menu = true;
-    walkShot = null;
     road.root.visible = false;
     road.deck.visible = false;
     showroom.visible = true;
@@ -189,7 +187,6 @@ export function createView(canvas, map, courses, initialQuality) {
     buildWorld(race.course.index);
     if (stage) disposeTree(stage);
     menu = false;
-    walkShot = null;
     road.root.visible = true;
     road.deck.visible = true;
     showroom.visible = preview.root.visible = false;
@@ -294,34 +291,9 @@ export function createView(canvas, map, courses, initialQuality) {
     drawSparks(k, elapsed);
     frameNo++;
   }
-  function walk(spot, pan, tilt, zoom) {
-    if (!walkShot) {
-      road.root.visible = false;
-      road.deck.visible = false;
-      preview.root.visible = showroom.visible = false;
-    }
-    walkShot = { spot, pan, tilt, zoom };
-  }
-  function visit() {
-    const { spot, pan, tilt, zoom } = walkShot;
-    const [, , origin, destination, fov] = spot;
-    const [x, y, z] = origin,
-      dx = destination[0] - x,
-      dy = destination[1] - y,
-      dz = destination[2] - z;
-    const az = Math.atan2(dx, dz) - pan;
-    const el = limit(Math.atan2(dy, Math.hypot(dx, dz)) + tilt, -1.23, 1.28);
-    camera.clearViewOffset();
-    const fit = camera.aspect < 1 ? Math.min(1.86, 1.2 / camera.aspect) : 1;
-    camera.fov = limit(fov * zoom * fit, 18, 93);
-    camera.position.set(x, y, z);
-    camera.lookAt(x + Math.sin(az) * Math.cos(el), y + Math.sin(el), z + Math.cos(az) * Math.cos(el));
-    sunCenter.set(x + 17 * Math.sin(az), 0, z + 17 * Math.cos(az));
-  }
   function render(race, dt) {
     timer += dt;
-    if (walkShot) visit();
-    else if (menu) menuCamera(timer);
+    if (menu) menuCamera(timer);
     else follow(race, timer, dt);
     camera.updateProjectionMatrix();
     cull(sunCenter.x, sunCenter.z);
@@ -335,7 +307,6 @@ export function createView(canvas, map, courses, initialQuality) {
   resize();
   return {
     resize,
-    walk,
     show,
     start,
     render,

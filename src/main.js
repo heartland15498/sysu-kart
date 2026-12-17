@@ -1,4 +1,3 @@
-import { walkControls } from './walk.js';
 import data from '../data/south.json';
 import { tracks, drivers, catCount, stepTime } from './config.js';
 import { makeCourse, mod } from './course.js';
@@ -21,7 +20,7 @@ const prefs = {
 };
 const courses = tracks.map((_, i) => makeCourse(data, i));
 const sound = mixer(prefs.audio);
-let view, game, overlay, walk;
+let view, game, overlay;
 let track = 0,
   driver = 0,
   mode = 'cup',
@@ -290,11 +289,6 @@ async function fullscreen() {
 }
 function command(key, event) {
   if (state === 'loading' || state === 'error') return false;
-  if (state === 'tour') return walk.key(key);
-  if (state === 'home' && key === 'KeyT') {
-    $('walkStart').click();
-    return true;
-  }
   if (key === 'Tab' && !$('overlay').hidden) {
     const controls = [...$('dialog').querySelectorAll('a,button')];
     const current = controls.indexOf(document.activeElement);
@@ -358,15 +352,6 @@ function bind() {
   $('camera').onclick = camera;
   $('pause').onclick = pause;
   $('start').onclick = start;
-  walk = walkControls(view, home);
-  $('walkStart').onclick = () => {
-    if (state !== 'home') return;
-    state = 'tour';
-    show('home', false);
-    input.clear();
-    walk.open();
-    walk.run(0);
-  };
   $('item').onclick = () => {
     if (state === 'racing') game.use();
   };
@@ -414,12 +399,6 @@ function frame(t) {
     overlay.tick(dt);
     view.render(game, dt);
     if (game.ended) finish();
-  } else if (state === 'tour') {
-    menuDt += dt;
-    if (menuDt >= 1 / 48) {
-      walk.run(menuDt);
-      menuDt = 0;
-    }
   } else if (state === 'home') {
     // The stationary preview does not need to drive a high refresh display at full rate.
     menuDt += dt;
