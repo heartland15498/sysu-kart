@@ -23,20 +23,23 @@ function inside(poly, x, z) {
 function buildIndex(course) {
   const bins = new Map();
   const key = (x, z) => Math.floor(x / 24) * 1000 + Math.floor(z / 24);
-  for (let i = 0; i < course.length; i += 2.3) {
-    const { x, z } = course.sample(i);
-    const id = key(x, z);
-    if (!bins.has(id)) bins.set(id, []);
-    bins.get(id).push([x, z]);
-  }
+  for (const f of Object.values(course.segments))
+    for (let i = 0; i < f.length; i += 1.25) {
+      const { x, z, half, left, right } = course.surface(f.id, i);
+      const id = key(x, z);
+      if (!bins.has(id)) bins.set(id, []);
+      bins.get(id).push([x, z, Math.max(0, left - 3.6, right - 3.6, f.id === 'lower' ? 1.7 : 0)]);
+    }
   return (x, z) => {
     let best = Infinity;
     for (let i = -1; i <= 1; i++)
       for (let j = -1; j <= 1; j++) {
         const list = bins.get(key(x, z) + i * 1000 + j);
-        if (list) for (const [u, v] of list) best = Math.min(best, (u - x) ** 2 + (v - z) ** 2);
+        if (list)
+          for (const [u, v, extra] of list)
+            best = Math.min(best, Math.max(0, Math.hypot(u - x, v - z) - extra));
       }
-    return Math.sqrt(best);
+    return best;
   };
 }
 
@@ -125,6 +128,7 @@ export function campus(scene, data, course, alternate) {
       const [x, z] = poly[i - 1],
         [u, v] = poly[i];
       const gap = Math.hypot(u - x, v - z);
+      if (within(x, z) < 7 || within(u, v) < 7) continue;
       add('box', 0xc1ac84, (x + u) / 2, -0.03, (z + v) / 2, 0.77, 0.32, gap + 0.3, Math.atan2(u - x, v - z));
     }
   }
@@ -159,11 +163,28 @@ export function campus(scene, data, course, alternate) {
   const isWater = (x, z) => data.water.some((poly) => inside(poly, x, z));
   const inBuilding = (x, z) => data.buildings.some((poly) => inside(poly, x, z));
   const clear = (x, z) => !isWater(x, z) && !inBuilding(x, z);
-  const trees = garden(root, add, within, clear);
+  const sightlines = [course, alternate]
+    .filter(Boolean)
+    .flatMap((c) => [
+      ...c.pads
+        .filter((b) => b.kind === 'ramp')
+        .flatMap((b) => Array.from({ length: 13 }, (_, i) => c.surface(b.seg, b.u - 5 + 5 * i))),
+      ...c.junctions.flatMap((j) => [0, 6, 12, 18].map((d) => c.sample(j.sign - d))),
+    ]);
+  const trees = garden(
+    root,
+    add,
+    within,
+    (x, z) => clear(x, z) && !sightlines.some((a) => (a.x - x) ** 2 + (a.z - z) ** 2 < 13 ** 2)
+  );
   // South of the hall: paired royal palms and the pink canopy above the approach.
   for (const e of [-1, 1]) {
     for (let j = 0; j < 3; j++)
-      trees.palm(-31.7 - e * (4.6 + j * 3.7), 217.8 - e * (4.6 + j * 3.7) * 0.16 - j * 1.28, 14.7 + rand() * 2.5);
+      trees.palm(
+        -31.7 - e * (4.6 + j * 3.7),
+        217.8 - e * (4.6 + j * 3.7) * 0.16 - j * 1.28,
+        14.7 + rand() * 2.5
+      );
     for (let j = 0; j < 4; j++) {
       const z = 264 + j * 14;
       trees.addRow(6.9 - z * 0.19 + e * 6.8, z, 11.4 + rand() * 2.3, -e * 1.55, true);

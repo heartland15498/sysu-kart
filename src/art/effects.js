@@ -39,7 +39,7 @@ export function pickups(parent, race) {
   });
   const boxes = race.crates.map((box) => {
     const cube = collectible(glass, question, parent);
-    const v = c.road(box.s, box.d);
+    const v = c.road(box.u, box.d);
     cube.scale.setScalar(c.raceScale * 0.91);
     cube.position.set(v.x, 0.86, v.z);
     return cube;
@@ -48,15 +48,17 @@ export function pickups(parent, race) {
   function update(t) {
     boxes.forEach((g, i) => {
       const box = race.crates[i];
-      const ds = race.delta(box.s, race.player.s);
-      g.visible = box.cool <= 0 && ds > -15 && ds < 147;
+      const p = race.player;
+      g.visible =
+        !p.rows.has(Math.max(0, p.round) + ':' + box.id) &&
+        Math.hypot(p.x - g.position.x, p.z - g.position.z) < 145;
       if (g.visible) {
         g.rotation.set(0.092, t * 1.55, 0.105);
         g.position.y = 0.86 + Math.sin(t * 3.8 + i) * 0.092;
       }
     });
     for (const [flight, g] of planes) {
-      if (!race.flights.includes(flight)) {
+      if (!race.objects.includes(flight)) {
         g.visible = false;
         g.removeFromParent();
         g.children.forEach((obj) => {
@@ -66,22 +68,35 @@ export function pickups(parent, race) {
         planes.delete(flight);
       }
     }
-    for (const flight of race.flights) {
+    for (const flight of race.objects) {
       if (!planes.has(flight)) {
         const g = group(parent);
-        const material = new T.MeshBasicMaterial({ color: 0xfff5bb, side: T.DoubleSide });
-        const geo = triangles(
-          [-0.76, 0, -0.55, 0, 0, 0.98, 0, -0.43, -0.64, 0.76, 0, -0.55, 0, 0, -0.24],
-          [0, 1, 4, 1, 3, 4, 4, 1, 2]
-        );
-        mesh(g, geo, material);
-        block(g, 0xf25227, 0, 0.022, -0.04, 0.067, 0.048, 1.29);
+        if (flight.kind === 'banana') {
+          for (let j = 0; j < 4; j++) {
+            const b = group(g, 0, 0, 0, (j * Math.PI) / 2);
+            block(b, 0xffdc1c, 0, 0.14, 0.2, 0.25, 0.17, 0.53);
+            block(b, 0x663324, 0, 0.14, 0.49, 0.23, 0.16, 0.08);
+          }
+          block(g, 0xffff77, 0, 0.32, 0, 0.22, 0.53, 0.22);
+        } else if (flight.kind === 'book') {
+          block(g, 0xe64323, 0, 0.27, 0, 0.76, 0.42, 1);
+          block(g, 0xfff5cc, 0.06, 0.27, 0, 0.69, 0.28, 1.02);
+          block(g, 0xffd749, 0, 0.49, 0, 0.52, 0.025, 0.24);
+        } else {
+          const material = new T.MeshBasicMaterial({ color: 0xfff5bb, side: T.DoubleSide });
+          const geo = triangles(
+            [-0.76, 0, -0.55, 0, 0, 0.98, 0, -0.43, -0.64, 0.76, 0, -0.55, 0, 0, -0.24],
+            [0, 1, 4, 1, 3, 4, 4, 1, 2]
+          );
+          mesh(g, geo, material);
+          block(g, 0xf25227, 0, 0.022, -0.04, 0.067, 0.048, 1.29);
+        }
         planes.set(flight, g);
       }
       const o = planes.get(flight),
-        p = c.road(flight.s, flight.d);
-      o.position.set(p.x, 1.22 + Math.sin(flight.age * 6) * 0.19, p.z);
-      o.rotation.set(-0.103, p.yaw, Math.sin(5 * flight.age) * 0.4, 'YXZ');
+        a = flight.kind === 'plane';
+      o.position.set(flight.x, flight.y + (a ? 1.22 + Math.sin(t * 6) * 0.19 : 0.01), flight.z);
+      o.rotation.set(a ? -0.103 : 0, flight.moveYaw, a ? Math.sin(t * 5) * 0.4 : 0, 'YXZ');
     }
   }
   return update;
@@ -129,23 +144,33 @@ export function sparks(parent, course) {
   parent.add(spark);
   const seeds = Array.from({ length: n }, () => [rand(), rand(), rand()]);
   return (k, t) => {
-    spark.visible = k.boost > 0 || k.charge > 0.04 || k.impact > 0.31;
+    spark.visible = k.drift.base > 0.04 || k.wall;
     if (!spark.visible) return;
-    const bright = k.charge > 1.32 || k.impact > 0.31;
+    const bright = k.drift.level >= 2 || k.wall;
+    spark.count = 26 * Math.max(1, k.drift.level);
     for (let i = 0; i < n; i++) {
       const [u, v, w] = seeds[i],
-        part = mod(t * 3.3 + u, 1);
+        part = mod(t * (k.drift.valid ? 3.3 : 1.65) + u, 1);
       const side = i % 2 ? 1 : -1,
         strength = 1 - part;
-      const off = k.d + side * (0.8 + part * v * 1.09);
-      const pos = course.road(k.s - 0.53 - part * (1.85 + w * 2.45), off);
+      const off = side * (0.57 + part * v * 0.75),
+        back = 0.48 + part * (1 + w * 2),
+        yaw = k.bodyYaw;
+      const pos = {
+        x: k.x - Math.sin(yaw) * back - Math.cos(yaw) * off,
+        z: k.z - Math.cos(yaw) * back + Math.sin(yaw) * off,
+        yaw,
+      };
       const h = Math.sin(part * Math.PI) * v * 0.54;
-      p.position.set(pos.x, 0.12 + h, pos.z);
+      p.position.set(pos.x, k.y + 0.12 + h, pos.z);
       p.scale.set(0.029, 0.048, 0.23).multiplyScalar(strength * (1 + v));
       p.rotation.set(0.36 - part * 0.8, pos.yaw - side * v * 0.31, v * 4, 'YXZ');
       p.updateMatrix();
       spark.setMatrixAt(i, p.matrix);
-      spark.setColorAt(i, color.set(i % 3 === 0 ? 0xffffee : bright ? 0xffab1a : 0x5ff9ff));
+      spark.setColorAt(
+        i,
+        color.set(i % 3 === 0 ? 0xffffee : k.drift.level === 3 ? 0xba4aff : bright ? 0xffab1a : 0x5ff9ff)
+      );
     }
     spark.instanceMatrix.needsUpdate = true;
     spark.instanceColor.needsUpdate = true;

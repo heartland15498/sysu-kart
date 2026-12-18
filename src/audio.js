@@ -1,6 +1,18 @@
 import { limit } from './course.js';
 
 const cues = {
+  charge1: [660],
+  charge2: [880],
+  charge3: [1320],
+  combo: [587, 880, 1175],
+  warning: [932, 0, 932],
+  lock: [1250],
+  land: [330, 495],
+  bell: [880, 1109, 1319],
+  block: [1319, 1568],
+  hit: [246, 123],
+  bump: [165, 110],
+  reset: [392, 261],
   tick: [489],
   go: [659, 988, 1319],
   click: [698, 880],
@@ -104,12 +116,16 @@ export function mixer(initial) {
       skid.gain.setTargetAtTime(0, t, 0.03);
       return;
     }
-    const revs = 43 + 3.62 * k.speed + 21 * (k.boost > 0) + Math.cos(t * 16) * 1.9;
+    const revs = 43 + 3.62 * k.speed + 21 * (k.energy.left > 0) + Math.cos(t * 16) * 1.9;
     motor.frequency.setTargetAtTime(revs, t, 0.071);
     hum.frequency.setTargetAtTime(revs * 1.98, t, 0.063);
     lowpass.frequency.setTargetAtTime(revs * 3.2, t, 0.08);
     level.gain.setTargetAtTime(0.039 + k.speed * 0.0012, t, 0.055);
-    skid.gain.setTargetAtTime(limit(Math.abs(k.drift) * 0.124 + (k.boost ? 0.074 : 0), 0, 0.18), t, 0.08);
+    skid.gain.setTargetAtTime(
+      limit(Math.abs(k.drift.dir) * 0.124 + (k.energy.left ? 0.074 : 0), 0, 0.18),
+      t,
+      0.08
+    );
   }
   return {
     open,

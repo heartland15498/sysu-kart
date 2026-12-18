@@ -1,7 +1,8 @@
 import * as T from 'three';
 import { drivers } from './config.js';
-import { limit, decay, randomSource } from './course.js';
-import { ghostAt } from './race.js';
+import { angle, limit, decay, randomSource } from './course.js';
+import { ghostAt } from './replay.js';
+import { airTime, grade } from './sim/flight.js';
 import { campus } from './art/campus.js';
 import { daylight } from './art/sky.js';
 import { kart } from './art/kart.js';
@@ -183,7 +184,7 @@ export function createView(canvas, map, courses, initialQuality) {
     preview.root.visible = true;
     preview.root.position.copy(showroom.position);
   }
-  function start(race, record) {
+  function start(race) {
     buildWorld(race.course.index);
     if (stage) disposeTree(stage);
     menu = false;
@@ -192,23 +193,23 @@ export function createView(canvas, map, courses, initialQuality) {
     showroom.visible = preview.root.visible = false;
     stage = group(scene);
     racers = race.grid.map((k) => kart(stage, drivers[k.id], k.id + 1, k.human));
-    lastBest = race.mode === 'time' ? record : null;
+    lastBest = null;
+    road.grid.visible = race.mode === 'cup';
     ghost = null;
-    if (lastBest?.trace?.length) {
-      const id = lastBest.driver || 0;
-      ghost = kart(stage, drivers[id] || drivers[0], id + 1, false);
-      ghost.root.traverse((node) => {
-        if (!node.isMesh) return;
-        node.material.transparent = true;
-        node.material.opacity = 0.24;
-        node.material.depthWrite = false;
-      });
-    }
     for (const car of racers) car.root.scale.setScalar(course.raceScale);
-    if (ghost) ghost.root.scale.setScalar(course.raceScale);
+
     drawPickups = pickups(stage, race);
     drawSparks = sparks(stage, course);
     frameNo = 0;
+    arm = 1;
+    arc = new T.Line(new T.BufferGeometry(), new T.LineBasicMaterial({ color: 0xffef69 }));
+    stage.add(arc);
+    reticle = new T.Mesh(
+      new T.RingGeometry(0.85, 1, 24),
+      new T.MeshBasicMaterial({ side: T.DoubleSide, color: 0xfff643 })
+    );
+    reticle.rotation.x = -Math.PI / 2;
+    stage.add(reticle);
   }
   function menuCamera(t) {
     const aspect = camera.aspect;
@@ -236,55 +237,148 @@ export function createView(canvas, map, courses, initialQuality) {
     preview.update({ turn: 0.17 }, t, true);
     sunCenter.copy(pos);
   }
+  let heading = 0,
+    arm = 1,
+    arc,
+    reticle;
+  const ray = new T.Raycaster(),
+    eye = new T.Vector3(),
+    direction = new T.Vector3();
   function follow(race, elapsed, dt) {
     const k = race.player,
-      a = course.road(k.s, k.d);
-    const portrait = camera.aspect < 0.94;
+      t = Math.max(0, race.tick),
+      mode = cameraMode,
+      portrait = camera.aspect < 0.94;
     const pre = limit((race.countdown - 0.35) / 2.65, 0, 1);
-    const mode = cameraMode;
-    const distance = ([6.08, 9.1, 3.5][mode] + pre * 2.35 + (portrait ? 0.94 : 0)) * course.raceScale;
-    const side = mode === 2 ? -1.27 : 0;
-    const offset = limit(k.d * (mode === 2 ? 0.82 : 0.75) + side, -3.94, 3.94);
-    const behind = course.road(k.s - distance, offset);
-    const front = course.road(k.s + (mode === 2 ? 4.9 : 6.4) + k.speed * 0.048, k.d * 0.74 + side * 0.32);
-    const baseFov = portrait ? 79 : [58, 52, 70][mode];
-    const fov = baseFov + k.speed * 0.12 + (k.boost > 0 ? 6.2 : 0);
-    if (frameNo < 1) camera.fov = fov;
-    camera.fov = decay(camera.fov, fov, 6, dt);
+    const distance = ([6.08, 9.1, 3.5][mode] + pre * 2.35 + (portrait ? 0.94 : 0)) * 0.72;
+    const reverse = Math.cos(k.surface.yaw - k.moveYaw) < 0;
+    const look = course.ahead(k, limit(k.speed * 0.3, 6, 15) * (reverse ? -1 : 1));
+    const desired = k.moveYaw + angle(k.bodyYaw - k.moveYaw) * (k.speed < 1.39 ? 1 : k.drift.dir ? 0.15 : 0.25);
+    const aim =
+      desired +
+      (k.speed < 1.39 ? 0 : limit(angle(look.yaw + (reverse ? Math.PI : 0) - desired), -0.10472, 0.10472));
+    if (!frameNo || !dt || t - k.resetAt < 2) heading = aim;
+    else heading += angle(aim - heading) * (1 - Math.exp((-Math.LN10 * dt) / k.driver.camera));
+    const sx = Math.sin(heading),
+      sz = Math.cos(heading),
+      side = mode === 2 ? limit(-0.98, -k.surface.half + 0.65 - k.d, k.surface.half - 0.65 - k.d) : 0;
+    const e = k.energy,
+      zoom = race.options.reduced ? 0 : e.combo ? [0, 8, 10, 11][e.level] : e.level ? 8 : e.left ? 6.2 : 0;
+    const fov =
+      (portrait ? 79 : [58, 52, 70][mode]) + k.speed * 0.12 + Math.min(zoom, portrait || mode === 2 ? 8 : 11);
+    camera.fov = frameNo && dt ? decay(camera.fov, fov, zoom ? 18 : 9, dt) : fov;
     camera.clearViewOffset();
-    // The high camera ducks before crossing the start gantry (bottom of lights at 4.45 m).
-    const gantry = Math.max(0, 1 - Math.abs(race.delta(k.s - distance, 0)) / 14);
-    const duck = mode === 1 ? gantry * gantry * (3 - 2 * gantry) * 1.62 : 0;
-    const rise = ([3.03, 5.45, 0.99][mode] + pre * 1.31 - duck) * course.raceScale;
-    const bump = k.impact * 0.087 * Math.sin(timer * 96);
-    camera.position.set(behind.x, rise + bump + k.altitude * 0.4, behind.z);
-    camera.lookAt(front.x, (mode === 2 ? 0.58 : 0.38) + k.altitude * 0.27, front.z);
-    camera.rotateZ(-k.turn * 0.022 - k.drift * 0.019);
+    const gantry = k.seg === 'main' && Math.min(k.u, course.length - k.u) < 15;
+    const rise = ([3.03, 5.45, 0.99][mode] + pre * 1.31 - (gantry && mode === 1 ? 1.62 : 0)) * 0.72;
+    const focus = k.rescue > 108 ? k.splash : k;
+    eye.set(focus.x, k.y + 0.52, focus.z);
+    camera.position.set(focus.x - sx * distance - sz * side, k.y + rise, focus.z - sz * distance + sx * side);
+    direction.subVectors(camera.position, eye);
+    const total = direction.length();
+    ray.set(eye, direction.normalize());
+    ray.far = total + 0.25;
+    let allowed = 1;
+    for (const o of nearby) {
+      if (
+        !o.node.visible ||
+        o.radius > 42 ||
+        (o.x - k.x) ** 2 + (o.z - k.z) ** 2 > (o.radius + total) ** 2 ||
+        o.node.material === road.glow
+      )
+        continue;
+      const hit = ray.intersectObject(o.node, false)[0];
+      if (hit) allowed = Math.min(allowed, Math.max(0.28, (hit.distance - 0.32) / total));
+    }
+    arm = Math.min(allowed, arm + dt * 4);
+    camera.position.copy(eye).addScaledVector(direction, total * arm);
+    camera.position.y += (1 - arm) * 0.45;
+    const ahead = mode === 2 ? 3.6 : 5.5;
+    camera.lookAt(focus.x + sx * ahead, k.y + (mode === 2 ? 0.52 : 0.32), focus.z + sz * ahead);
     if (portrait) camera.setViewOffset(width, height, 0, height * 0.042, width, height);
-    sunCenter.set(a.x + a.tx * 11, 0, a.z + a.tz * 11);
+    sunCenter.set(k.x + sx * 11, 0, k.z + sz * 11);
+    road.glow.opacity = k.seg === 'lower' ? 0.08 : 0.52;
     for (let i = 0; i < racers.length; i++) {
       const car = racers[i],
-        state = race.grid[i];
-      const gap = race.delta(k.s, state.s);
-      const inFrame = gap > 1.45 && gap < distance + 1.28;
-      const nearCamera = Math.abs(state.d - offset) < (mode === 2 ? 2.66 : 2.24);
-      const blocked = inFrame && (nearCamera || gap > distance * 0.62);
+        p = race.grid[i],
+        gap = Math.hypot(k.x - p.x, k.z - p.z);
       car.root.visible =
-        state.human || (Math.abs(gap) < (quality ? 168 : 116) && !blocked && state.finish === null);
+        p.human ||
+        (gap < (quality ? 168 : 116) &&
+          !p.finish &&
+          !p.rescue &&
+          Math.hypot(p.x - camera.position.x, p.z - camera.position.z) > 1.4);
       if (!car.root.visible) continue;
-      const p = course.road(state.s, state.d);
-      car.root.position.set(p.x, 0.017, p.z);
-      car.root.rotation.y = p.yaw - state.turn * 0.128 - state.drift * 0.318 - (TAU * state.hit) / 0.62;
-      car.update(state, timer + 0.49 * i, false, race.ended && state.human);
+      const spot = p.rescue > 108 ? p.splash : p;
+      car.root.position.set(spot.x, p.y + 0.019, spot.z);
+      car.root.rotation.y = p.bodyYaw;
+      const a = p.air;
+      const end = a && a.kind !== 'hop' ? airTime(a, a.kind === 'lake' ? 1.5 : 0) : 1;
+      const f = a ? limit((t - a.start) / 120 / end, 0, 1) : 0;
+      const trick =
+        a && !a.cancel && a.trick != null ? grade(a.trick - a.tick, a.center, end * 120 - a.trick + a.tick) : 0;
+      const spin = trick === 3 ? TAU * f * f * (3 - 2 * f) : 0;
+      const tilt = trick === 2 ? Math.sin(Math.PI * f) * 0.36 : 0;
+      const age = t - p.landed;
+      car.update(
+        {
+          ...p,
+          shield: p.shield - t,
+          wave: Math.max(0, (p.wave - t) / 81),
+          landing: age < 28 ? (28 - age) / 120 : 0,
+          driftColor: t - p.lastRelease < 30 ? p.releasedLevel : 0,
+        },
+        timer + 0.49 * i,
+        false,
+        race.ended && p.human
+      );
+      car.suspension.rotation.set(
+        p.id === 1 ? spin - tilt : 0,
+        p.id === 0 ? spin : tilt,
+        p.id >= 2 ? spin : tilt
+      );
+      car.suspension.position.y = spin ? 0.85 * Math.sin(Math.PI * f) : 0;
+      car.bubbleEffect(p, t);
+      car.driver.trick(trick, f);
     }
+    const pred = k.prediction;
+    arc.visible = !!pred;
+    reticle.visible = !!k.warning?.locked;
+    if (pred) {
+      const pts = [];
+      for (let i = 0; i <= 32; i++) {
+        const u = i / 32,
+          a = course.surface('lake', course.lip + u * pred.f, pred.d * u);
+        pts.push(new T.Vector3(a.x, 1.64 + 7.29 * u * (1 - u), a.z));
+      }
+      arc.geometry.dispose();
+      arc.geometry = new T.BufferGeometry().setFromPoints(pts);
+      arc.material.color.set(pred.layer === 'lake' ? 0xfffca2 : pred.layer ? 0x70ffff : 0xff653a);
+    }
+    if (reticle.visible) {
+      const a = course.surface(k.seg, k.u + 3, k.warning.line);
+      reticle.position.set(a.x, a.height + 0.15, a.z);
+    }
+    if (race.ghost && !ghost) {
+      lastBest = race.ghost;
+      const id = race.reference.driver;
+      ghost = kart(stage, drivers[id] || drivers[0], id + 1, false);
+      ghost.root.scale.setScalar(course.raceScale);
+      ghost.root.traverse((node) => {
+        if (!node.isMesh) return;
+        node.material.transparent = true;
+        node.material.opacity = 0.24;
+        node.material.depthWrite = false;
+      });
+    }
+
     if (ghost) {
-      const frame = ghostAt(lastBest, race.elapsed);
-      ghost.root.visible = !!frame && Math.abs(frame.s - k.s) < 116 && Math.abs(frame.s - k.s) > 2.15;
+      const frame = ghostAt(lastBest, race.elapsed, course);
+      const gap = frame && Math.hypot(k.x - frame.x, k.z - frame.z);
+      ghost.root.visible = !!frame && gap < 116 && gap > 0.9;
       if (ghost.root.visible) {
-        const p = course.road(frame.s, frame.d);
-        ghost.root.position.set(p.x, 0.021, p.z);
-        ghost.root.rotation.y = p.yaw;
-        ghost.update({ wheel: frame.s / 0.325 }, timer);
+        ghost.root.position.set(frame.x, frame.y + 0.022, frame.z);
+        ghost.root.rotation.y = frame.yaw;
+        ghost.update({ wheel: frame.s / 0.235, energy: { left: frame.state & 128 } }, timer);
       }
     }
     drawPickups(elapsed);
@@ -316,6 +410,27 @@ export function createView(canvas, map, courses, initialQuality) {
       return cameraMode;
     },
     environment: () => ({ course, campus: art.root, track: road.root, camera }),
+    warm() {
+      // Submit a tiny draw for dormant effects before GO. Compiling alone can
+      // leave the driver to build pipelines on the first boost or shield.
+      const dormant = [];
+      racers[0].root.traverse((node) => {
+        if (!node.visible) {
+          dormant.push(node);
+          node.visible = true;
+        }
+      });
+      renderer.setScissor(0, 0, 1, 1);
+      renderer.setScissorTest(true);
+      try {
+        renderer.render(scene, camera);
+      } finally {
+        renderer.setScissorTest(false);
+        dormant.forEach((node) => (node.visible = false));
+      }
+      const gl = renderer.getContext();
+      gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4));
+    },
     stats: () => ({ ...renderer.info.render, ...renderer.info.memory }),
   };
 }

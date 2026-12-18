@@ -40,8 +40,16 @@ function wheel(parent, x, z, detail, rimColor) {
   if (detail) {
     for (let j = 0; j < 6; j++) {
       const a = (j * TAU) / 6;
-      block(spin, chrome, side * 0.216, Math.sin(a) * 0.109, Math.cos(a) * 0.109, 0.031, 0.041, 0.144).rotation.x =
-        -a;
+      block(
+        spin,
+        chrome,
+        side * 0.216,
+        Math.sin(a) * 0.109,
+        Math.cos(a) * 0.109,
+        0.031,
+        0.041,
+        0.144
+      ).rotation.x = -a;
     }
     for (let j = 0; j < 16; j++) {
       const t = (j * TAU) / 16;
@@ -142,7 +150,8 @@ export function kart(parent, def, number, detailed = true) {
       drum(lamp, tone, 0, 0, pos, r, 0.064).rotation.x = Math.PI / 2;
     }
     block(fixed, rubber, 0.487 * side, 0.675, -0.78, 0.226, 0.254, 0.497, 0.076);
-    for (let j = 0; j < 3; j++) block(fixed, chrome, side * 0.48, 0.811, -0.603 - j * 0.106, 0.202, 0.054, 0.044);
+    for (let j = 0; j < 3; j++)
+      block(fixed, chrome, side * 0.48, 0.811, -0.603 - j * 0.106, 0.202, 0.054, 0.044);
     const exhaust = group(fixed, 0.416 * side, 0.481, -1.062);
     for (const [tone, r, q] of [
       [shadow, 0.144, 0],
@@ -221,16 +230,16 @@ export function kart(parent, def, number, detailed = true) {
   ring.rotation.x = -Math.PI / 2;
   ring.visible = false;
   function update(k, time, idle = false, victory = false) {
-    const turn = k.turn || 0,
+    const turn = k.finalSteer || k.turn || 0,
       v = k.speed || 0;
     chassis.rotation.z = turn * 0.043 + Math.sin(time * 15.1) * 0.005 * (v / 30);
     const rebound = k.landing ? -Math.sin((k.landing / 0.23) * 2 * Math.PI) * k.landing * 0.34 : 0;
-    suspension.position.y = k.altitude || 0;
+    suspension.position.y = 0;
     suspension.rotation.x = k.pitch || 0;
     contact.material.opacity = 1 - Math.min(0.72, suspension.position.y * 0.39);
     chassis.position.y = Math.sin(time * 22) * (idle ? 0.003 : 0.003 + (0.012 * v) / 32) + rebound;
-    chassis.rotation.x = k.boost > 0 ? -0.053 : 0;
-    driver.update(time, turn, k.boost > 0, idle, victory);
+    chassis.rotation.x = k.energy?.left > 0 ? -0.053 : 0;
+    driver.update(time, turn, k.energy?.left > 0, idle, victory);
     wheels.forEach((w) => {
       w.spin.rotation.x = k.wheel || 0;
       w.mount.rotation.y = w.front ? -turn * 0.316 : 0;
@@ -243,10 +252,72 @@ export function kart(parent, def, number, detailed = true) {
       ring.material.opacity = k.wave;
     }
     for (const jet of jets) {
-      jet.visible = k.boost > 0;
-      jet.scale.z = 0.75 + Math.sin(time * 47) * 0.2;
+      jet.visible = k.energy?.left > 0;
+      const e = k.energy,
+        l = k.driftColor || 0;
+      jet.scale.z =
+        (0.75 + Math.sin(time * 47) * 0.2) *
+        (e?.combo ? [1, 1.45, 1.85, 2.1][e.level] : e?.level === 3 ? 1.55 : [1, 1.1, 1.3, 1.55][l]);
     }
   }
+  const bus = group(root),
+    splash = group(root),
+    leaves = group(root);
+  block(bus, 0xffbd24, 0, 0.85, 0, 2.12, 1.12, 2.98, 0.16);
+  block(bus, 0x076354, 0, 1.66, 0, 2.08, 0.81, 2.89, 0.1);
+  block(bus, 0xfffae1, 0, 2.14, 0, 2.2, 0.25, 3, 0.1);
+  for (const side of [-1, 1]) {
+    block(bus, 0xff502c, side * 0.72, 0.72, -1.51, 0.34, 0.26, 0.055);
+    for (let j = -1; j <= 1; j++) block(bus, 0x93e3df, side * 1.05, 1.68, j * 0.87, 0.025, 0.56, 0.73);
+  }
+  bakeSolids(bus, 0, false);
+  const arc = mesh(
+    root,
+    new T.RingGeometry(1.3, 1.48, 36, 1, 0, Math.PI),
+    new T.MeshBasicMaterial({ color: 0xffe882, side: T.DoubleSide, transparent: true, depthWrite: false }),
+    0,
+    0.21,
+    0
+  );
+  arc.rotation.x = -Math.PI / 2;
+  for (let i = 0; i < 12; i++) {
+    const a = (i * Math.PI) / 6;
+    egg(splash, i % 2 ? 0xf7ffff : 0x60e5ef, Math.cos(a) * 1.5, 0.2, Math.sin(a) * 1.5, 0.25, 0.66, 0.25, 6);
+    egg(
+      leaves,
+      0xff7453,
+      Math.cos(a) * 1.53,
+      1 + 0.55 * Math.cos(3 * a),
+      Math.sin(a) * 1.53,
+      0.15,
+      0.29,
+      0.11,
+      6
+    );
+  }
+  bakeSolids(splash, 0, false);
+  bakeSolids(leaves, 0, false);
+  function bubbleEffect(k, t) {
+    bus.visible = !!k.bus;
+    suspension.visible = !k.bus;
+    arc.visible = k.flash > t && !k.bus;
+    if (arc.visible) {
+      arc.scale.setScalar(1 + (38 - k.flash + t) / 24);
+      arc.material.opacity = (k.flash - t) / 38;
+    }
+    leaves.visible = k.petals > t;
+    if (leaves.visible) {
+      leaves.rotation.y = t * 0.035;
+      leaves.scale.setScalar(1 + (45 - k.petals + t) / 34);
+    }
+    splash.visible = k.rescue > 108;
+    if (splash.visible)
+      splash.scale.set(1 + (144 - k.rescue) / 22, (k.rescue - 108) / 12, 1 + (144 - k.rescue) / 22);
+    if (k.rescue) suspension.position.y = k.rescue > 108 ? -1.5 : Math.min(2, k.rescue / 24);
+    if (k.hit > t) chassis.rotation.z += Math.sin(t * 0.45) * 0.18;
+    if (k.immune > t && Math.floor(t / 9) % 2) leaves.visible = true;
+  }
+  bus.visible = leaves.visible = arc.visible = splash.visible = false;
   update({}, 0);
-  return { root, chassis, update, driver };
+  return { root, chassis, suspension, update, driver, bubbleEffect };
 }

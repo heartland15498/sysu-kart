@@ -155,7 +155,10 @@ function bikes(parent, course, within, clear) {
   for (const [start, side, count] of parking) {
     const boxes = master.map(() => []);
     for (let j = 0; j < count; j++) {
-      const { x, z, yaw } = course.sample(start + j * 0.759, side * (5.8 + rng() * 0.931));
+      const { x, z, yaw } = course.sample(
+        start + (start > 1550 ? course.shift : 0) + j * 0.759,
+        side * (5.8 + rng() * 0.931)
+      );
       if (within(x, z) < 5.11 || !clear(x, z)) continue;
       obj.position.set(x, -0.073, z);
       obj.rotation.set(0, yaw + (side === 1 ? 0 : Math.PI) + rng() * 0.38 - 0.17, 0);
@@ -234,7 +237,7 @@ export function streets(root, c, within, clear, add) {
   ];
 
   for (let s = 14; s < c.length; s += 25.57) {
-    if ((s > 1675 && s < 1712) || (s > 251 && s < 292)) continue;
+    if ((s > 1675 + c.shift && s < 1712 + c.shift) || (s > 251 && s < 292)) continue;
     const k = c.curve(s);
     if (Math.abs(k) > 0.014) continue;
     const row = Math.round(s / 25.57),
@@ -270,18 +273,17 @@ export function streets(root, c, within, clear, add) {
   }
   // The walk remains open; these curbside bollards mark only short stretches.
   for (let s = 0; s < c.length; s += 2.65) {
-    const dist = c.index && s > 580 && s < 1811;
-    if (
-      !(
-        (s > 9 && s < 84) ||
-        (s > 407 && s < 462) ||
-        (dist && s > 784 && s < 932) ||
-        (dist && s > 1304 && s < 1339) ||
-        (s > c.length - 469 && s < c.length - 424)
-      )
-    )
+    const dist = c.index && s > 580 && s < 1811 + c.shift;
+    if (!(
+      (s > 9 && s < 84) ||
+      (s > 407 && s < 462) ||
+      (dist && s > 784 && s < 932) ||
+      (dist && s > 1304 && s < 1339) ||
+      (s > c.length - 469 && s < c.length - 424)
+    ))
       continue;
     const p = c.sample(s, -3.998);
+    if (within(p.x, p.z) < 3.87) continue;
     add('stem', 0x404440, p.x, 0.329, p.z, 0.067, 0.694, 0.067);
     add('stem', 0xb5b4a7, p.x, 0.552, p.z, 0.069, 0.049, 0.069);
   }

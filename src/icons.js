@@ -1,4 +1,9 @@
 const icons = {
+  fish: '<path d="M2 6l6 4q7-8 14 2-7 10-14 2l-6 4z"/><circle cx="17" cy="11" r="1"/>',
+  banana: '<path d="M3 15Q15 19 16 3l4 1q1 19-17 14zm13-8Q13 15 5 17"/>',
+  hop: '<path d="M5 18q-4-3-1-13l5 4h6l5-4q3 10-1 13Q12 23 5 18zM8 13h1m6 0h1M10 3l2-2 2 2"/>',
+  book: '<path d="M5 4l13-2v16L5 21a2 2 0 0 1-2-2V6q0-2 2-2zm-2 15l15-4M8 8l6-1"/>',
+  bus: '<rect x="4" y="3" width="16" height="16" rx="3"/><path d="M4 12h16M7 16h1m8 0h1M7 19v2m10-2v2M4 6h16"/>',
   cup: '<path d="M6 4h12v4c0 5-2.5 8-6 8s-6-3-6-8zM6 6H2c0 5 2 7 6 7m10-7h4c0 5-2 7-6 7M12 16v4M7 21h10"/>',
   clock: '<circle cx="12" cy="14" r="8"/><path d="M10 2h4m-2 0v3m6 3 2-2m-8 8 3-3"/>',
   left: '<path d="m15.5 5-7 7 7 7"/>',
