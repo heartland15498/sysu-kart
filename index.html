@@ -11,6 +11,7 @@
       name="description"
       content="沿逸仙路穿过康乐园，和校园猫一起参加中大飞车。两条原创南校园赛道，六车竞速与单圈计时。"
     />
+    <link rel="icon" href="data:," />
     <title>中大飞车 · SYSU Kart</title>
     <style>
       /*STYLE*/
@@ -43,6 +44,7 @@
             <button class="step" id="next" aria-label="下一条赛道"><i data-icon="right"></i></button>
           </div>
           <div class="cats" role="group" id="drivers" aria-label="选择车手"></div>
+          <button id="setup" aria-label="调整驾驶和赛制"></button>
           <button id="start">
             <span class="speedstripe"></span><span id="startText">开始比赛</span><i data-icon="dash"></i
             ><kbd>Enter</kbd>
@@ -61,16 +63,25 @@
       </footer>
     </div>
     <div id="race" hidden>
-      <div id="wind"></div>
+      <canvas id="wind" width="1024" height="1024" aria-hidden="true"></canvas>
       <section class="standings">
         <div id="rank"></div>
         <div id="lap"></div>
         <div id="duration"></div>
+        <div id="split"></div>
       </section>
       <section id="sector"></section>
-      <button id="item" aria-label="使用道具">
-        <span id="itemImage"></span><span id="itemText">道具</span><kbd>E</kbd>
-      </button>
+      <section id="warning"></section>
+      <section id="route" aria-label="路线与跳台提示"></section>
+      <button id="recover" data-input="reset">复位 <kbd>R</kbd></button>
+      <div id="inventory">
+        <div id="rear"></div>
+        <button id="drop" data-input="discard">舍弃 <kbd>Q</kbd></button>
+        <div id="protection"></div>
+        <button data-input="use" id="item" aria-label="使用道具">
+          <span id="itemImage"></span><span id="itemText">道具</span><kbd>E</kbd>
+        </button>
+      </div>
       <div class="tools">
         <button id="camera" class="tool" aria-label="切换视角" title="切换视角 C">
           <i data-icon="camera"></i>
@@ -84,6 +95,7 @@
       <div id="speed">
         <div id="digits"><b id="km">0</b><span>km/h</span></div>
         <div class="meter"><div id="charge"></div></div>
+        <div class="meter power"><div id="boost"></div></div>
         <div id="meterText">漂移蓄力</div>
       </div>
       <div id="touch">

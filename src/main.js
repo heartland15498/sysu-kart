@@ -1,3 +1,7 @@
+import { clearSteering } from './sim/drive.js';
+import { place } from './sim/progress.js';
+import { fresh } from './sim/drift.js';
+import { evaluate } from './sim/boost.js';
 import data from '../data/south.json';
 import { tracks, drivers, catCount, stepTime } from './config.js';
 import { makeCourse, mod } from './course.js';
@@ -5,19 +9,33 @@ import { createRace, clockText } from './race.js';
 import { createView } from './view.js';
 import { $, show, hud, miniMap } from './hud.js';
 import { icon, avatar } from './icons.js';
-import { controls } from './input.js';
+import { controls, simulationClock } from './input.js';
 import { mixer } from './audio.js';
-import { readData, writeData, getRecord, finishRecord } from './storage.js';
+import {
+  settingsData,
+  writeData,
+  getRecord,
+  finishRecord,
+  history,
+  reference,
+  loadReplay,
+  reads,
+} from './storage.js';
 
 const touch = matchMedia('(pointer:coarse)').matches || navigator.maxTouchPoints > 0;
-const prefs = {
+const prefs = settingsData({
   auto: touch,
   audio: true,
   detailed: !touch,
   buttons: touch,
-  ghost: true,
-  ...readData('settings', {}),
-};
+  ghost: 'self',
+  autoItems: false,
+  assist: 'standard',
+  difficulty: 'normal',
+  slow: true,
+  reduced: false,
+  predict: true,
+});
 const courses = tracks.map((_, i) => makeCourse(data, i));
 const sound = mixer(prefs.audio);
 let view, game, overlay;
@@ -26,9 +44,11 @@ let track = 0,
   mode = 'cup',
   state = 'loading';
 let last = 0,
-  debt = 0,
+  clock = simulationClock(),
   menuDt = 0,
   restoreFocus;
+let manual = false,
+  warmFrames = 0;
 const input = controls(() => state === 'racing', command);
 
 function saveSettings() {
@@ -40,12 +60,22 @@ function saveSettings() {
 }
 function recordLabel() {
   const course = courses[track],
-    rec = getRecord(course, mode);
+    rec = getRecord(course, mode, prefs.assist, driver);
   $('record').textContent = rec
-    ? '个人最佳　' + clockText(rec.time)
+    ? '个人最佳　' + clockText(rec.time, mode === 'time')
     : mode === 'time'
       ? '单圈挑战　·　留下你的第一条影子'
       : '六车同场竞速　·　抢先冲线';
+  const overall = mode === 'time' ? reference(course, driver, { ...prefs, ghost: 'best' }) : null;
+  if (overall)
+    $('record').textContent += ' · 综合 ' + drivers[overall.driver].name + ' ' + clockText(overall.time, true);
+  $('setup').textContent =
+    labels.assist[prefs.assist] +
+    '辅助　·　' +
+    (prefs.auto ? '自动油门' : '手动油门') +
+    '　·　' +
+    (mode === 'time' ? '影子 ' + labels.ghost[prefs.ghost] : '电脑 ' + labels.difficulty[prefs.difficulty]) +
+    '　›';
   $('courseNumber').textContent = '南校园　/　' + course.label;
   $('courseTitle').textContent = course.title;
   $('courseStats').textContent =
@@ -73,7 +103,7 @@ function close() {
   $('dialog').replaceChildren();
   show('overlay', false);
   input.clear();
-  debt = 0;
+  clock.reset(performance.now());
   last = performance.now();
 }
 function home() {
@@ -112,117 +142,256 @@ function start() {
   if (!view) return;
   sound.open();
   close();
-  game = createRace(courses[track], driver, mode, Math.floor(Math.random() * 2147483647));
-  view.start(game, prefs.ghost ? getRecord(courses[track], mode) : null);
+  game = createRace(
+    courses[track],
+    driver,
+    mode,
+    __TEST_BUILD__ && manual ? 1947 : Math.floor(Math.random() * 2147483647),
+    prefs
+  );
+  const current = game;
+  if (mode === 'time') {
+    game.reference = reference(game.course, driver, prefs);
+    loadReplay(game, game.reference).then((frames) => {
+      if (game === current && current.tick < 0 && frames) current.ghost = frames;
+    });
+  }
+  view.start(game);
+  view.render(game, 0);
+  view.warm();
   overlay = hud(game);
   overlay.tick(0);
   show('home', false);
   show('race', true);
   state = 'racing';
   sound.cue('tick');
+  // Let the browser present the opening grid and HUD before timing the countdown.
+  // The first animation callback can still belong to the frame that started the race.
+  warmFrames = 2;
   last = performance.now();
 }
 function pause() {
   if (state !== 'racing') return;
   state = 'paused';
-  dialog('比赛暂停', '<p>' + game.course.title + '　·　' + clockText(game.elapsed) + '</p>', [
-    ['继续比赛', resume],
-    ['比赛设置', () => settings(true)],
-    ['重新开始', start],
-    ['返回选车', home],
-  ]);
+  game.suspend();
+  dialog(
+    game.practice === '运行中断' ? '运行中断 · 本圈仅供练习' : '比赛暂停',
+    '<p>' + game.course.title + '　·　' + clockText(game.elapsed) + '</p>',
+    [
+      ['继续比赛', resume],
+      ['比赛设置', () => settings(true)],
+      ['重新开始', start],
+      ['返回选车', home],
+    ]
+  );
 }
 function resume() {
   if (state !== 'paused') return;
   close();
   state = 'racing';
+  clock.reset(performance.now());
   sound.open();
 }
 function finish() {
   state = 'finished';
-  const before = getRecord(game.course, game.mode);
-  const result = finishRecord(game);
-  const title =
-    mode === 'time' ? '计时完成' : game.player.rank === 1 ? '冠军！' : '第 ' + game.player.rank + ' 名';
-  const splits = game.player.laps
-    .map((t, i) => '<tr><th>第 ' + (i + 1) + ' 圈</th><td>' + clockText(t) + '</td></tr>')
-    .join('');
-  const improvement =
-    before && result === 'new' ? '　快了 ' + (before.time - game.elapsed).toFixed(2) + ' 秒' : '';
-  const badge =
-    result === 'new'
-      ? '<b class="medal">刷新个人最佳' + improvement + '</b>'
-      : result === 'unavailable'
-        ? '浏览器存储不可用，本次未保存'
-        : '个人最佳　' + clockText(before?.time);
+  const r = game,
+    p = r.player,
+    time = mode === 'time',
+    assist = r.options.assist;
+  const before = getRecord(r.course, mode, assist, p.id);
+  const result = finishRecord(r),
+    fmt = (v) => clockText(v, time);
+  const title = time ? '计时完成' : p.rank === 1 ? '冠军！' : '第 ' + p.rank + ' 名';
+  const faster = before && result === 'new' ? before.time - r.elapsed : 0;
+  const text = {
+    practice: (r.practice || '未完成') + ' · 仅供练习，不更新纪录',
+    new:
+      '刷新个人最佳' +
+      (faster ? '　快了 ' + (faster < 0.001 ? '不足 0.001' : faster.toFixed(time ? 3 : 2)) + ' 秒' : ''),
+    old: '个人最佳　' + fmt(before?.time),
+    split: '刷新最快单段',
+    unavailable: '浏览器存储不可用，本次未保存',
+  };
+  const best = getRecord(r.course, mode, assist, p.id);
+  const detail = time
+    ? '<tr><th>分段</th><td>本圈</td><td>赛前最佳圈</td><td>最快段</td></tr>' +
+      p.splits
+        .map(
+          (t, i) =>
+            '<tr><th>S' +
+            (i + 1) +
+            '</th><td>' +
+            fmt(t) +
+            '</td><td>' +
+            fmt(before?.splits[i]) +
+            '</td><td>' +
+            fmt(best?.bestSplits[i]) +
+            '</td></tr>'
+        )
+        .join('')
+    : p.laps.map((t, i) => '<tr><th>第 ' + (i + 1) + ' 圈</th><td>' + fmt(t) + '</td></tr>').join('');
+  const theoretical = best?.bestSplits?.reduce((a, b) => a + b, 0);
+  const stats = p.stats;
   dialog(
     title,
     '<p>' +
-      game.course.title +
-      '　·　' +
-      drivers[driver].name +
-      '</p>' +
-      '<p class="resultTime">' +
-      clockText(game.elapsed) +
-      '</p><p>' +
-      badge +
+      r.course.title +
+      ' · ' +
+      p.driver.name +
+      ' · ' +
+      labels.assist[assist] +
+      '</p><p class="resultTime">' +
+      fmt(r.elapsed) +
+      '</p><p class="medal">' +
+      text[result] +
       '</p><table>' +
-      splits +
-      '</table>',
+      detail +
+      '</table>' +
+      (time
+        ? (theoretical
+            ? '<p>理论最佳 ' +
+              fmt(theoretical) +
+              ' · 相差 ' +
+              Math.abs(r.elapsed - theoretical).toFixed(3) +
+              ' 秒</p>'
+            : '') + '<p id="saveState" class="small"></p>'
+        : '<details><summary>竞速统计</summary><p>拾取 ' +
+          stats.picked +
+          '　使用 ' +
+          stats.used +
+          '　舍弃 ' +
+          stats.dropped +
+          '<br>命中 ' +
+          stats.hits +
+          '　拦截 ' +
+          stats.intercepts +
+          '　格挡 ' +
+          stats.blocked +
+          '<br>最大追近 ' +
+          stats.closed.toFixed(1) +
+          ' 米</p></details>'),
     [
       ['再跑一次', start],
       ['返回选车', home],
     ]
   );
+  r.saved?.then((ok) => {
+    if (game === r && $('saveState'))
+      $('saveState').textContent = ok ? '本圈影子车已保存' : '已保存成绩，回放不可用';
+  });
 }
+const labels = {
+  assist: { standard: '标准', pro: '专业', casual: '休闲' },
+  difficulty: { normal: '普通', hard: '困难', easy: '简单' },
+  ghost: { self: '本人最佳', best: '综合最佳', off: '关闭', 0: '阿橘', 1: '芝麻', 2: '椰奶' },
+};
 function settings(inRace = false) {
   state = inRace ? 'options' : 'settings';
-  const rows = [
-    ['audio', '声音', sound.enabled ? '开启' : '关闭'],
-    ['buttons', '触屏按键', prefs.buttons ? '显示' : '隐藏'],
-    ['auto', '自动油门', prefs.auto ? '开启' : '关闭'],
-    ['detailed', '画质', prefs.detailed ? '高清 · 含阴影' : '流畅'],
-    ['ghost', '计时赛影子车', prefs.ghost ? '开启' : '关闭'],
-  ];
+  const rows = {
+    assist: '驾驶辅助',
+    auto: '自动油门',
+    ...(prefs.assist === 'casual' ? { slow: '急弯收油' } : {}),
+    ...(mode === 'cup' ? { difficulty: '电脑难度', autoItems: '自动道具' } : { ghost: '影子车参考' }),
+    predict: '飞跃预测',
+    buttons: '触屏按键',
+    audio: '声音',
+    detailed: '高清画质',
+    reduced: '减弱动态效果',
+  };
+  const locked = (k) =>
+    inRace &&
+    (k === 'difficulty' || k === 'ghost' || (mode === 'time' && ['assist', 'auto', 'slow'].includes(k)));
+  const back = () => {
+    if (inRace) {
+      state = 'racing';
+      pause();
+    } else {
+      returnMenu();
+      recordLabel();
+    }
+  };
   dialog(
     '游戏设置',
-    rows
+    Object.entries(rows)
       .map(
-        ([key, label, value]) =>
+        ([k, title]) =>
           '<button class="option" data-option="' +
-          key +
-          '"><span>' +
-          label +
+          k +
+          '" ' +
+          (locked(k) ? 'disabled' : '') +
+          '><span>' +
+          title +
           '</span><strong>' +
-          value +
-          '　›</strong></button>'
+          (labels[k]?.[prefs[k]] ?? (prefs[k] ? '开启' : '关闭')) +
+          (locked(k) ? ' · 已锁定' : '　›') +
+          '</strong></button>'
       )
-      .join('') + '<p class="small">影子车使用本机的最佳单圈记录，下次开始计时赛时生效。</p>',
+      .join('') + '<p class="small">休闲自动跟弯，标准仅防撞，专业可蓄紫漂。计时赛按赛道、车手和辅助分组。</p>',
     [
-      [
-        '完成',
-        () => {
-          if (inRace) {
-            state = 'racing';
-            pause();
-          } else returnMenu();
-        },
-      ],
+      ['完成', back],
+      ...(!inRace
+        ? [
+            [
+              '查看旧版纪录',
+              () => {
+                const c = courses[track],
+                  old = history(c, mode),
+                  rec = history(c, mode, prefs.assist, driver);
+                const times = (values) => values.map((v) => clockText(v, true)).join('　');
+                const group =
+                  rec || mode === 'time'
+                    ? ' · ' +
+                      drivers[rec?.driver ?? driver].name +
+                      ' · ' +
+                      labels.assist[rec?.assist ?? prefs.assist]
+                    : '';
+                dialog(
+                  '旧版纪录',
+                  '<p>' +
+                    c.title +
+                    (mode === 'cup' ? ' · 竞速赛' : ' · 计时赛') +
+                    '</p>' +
+                    '<p>v0.3.0' +
+                    group +
+                    '　' +
+                    clockText(rec?.time, true) +
+                    '</p>' +
+                    (rec?.splits?.length
+                      ? '<p>最佳圈分段　' +
+                        times(rec.splits) +
+                        '</p><p>最快单段　' +
+                        times(rec.bestSplits) +
+                        '</p>'
+                      : '') +
+                    '<p>v0.2.1　' +
+                    clockText(old?.time) +
+                    '</p>' +
+                    (Array.isArray(old?.splits) ? old.splits.map((v) => clockText(v)).join('　') : '') +
+                    '<p>旧规则成绩不参与当前排名。</p>',
+                  [['返回', () => settings()]]
+                );
+              },
+            ],
+          ]
+        : []),
     ]
   );
-  for (const b of $('dialog').querySelectorAll('[data-option]')) {
+  for (const b of $('dialog').querySelectorAll('[data-option]'))
     b.onclick = () => {
       const k = b.dataset.option;
-      if (k === 'audio') sound.toggle();
+      if (labels[k]) {
+        const opts = Object.keys(labels[k]);
+        prefs[k] = opts[(opts.indexOf(prefs[k]) + 1) % opts.length];
+      } else if (k === 'audio') sound.toggle();
       else prefs[k] = !prefs[k];
       if (k === 'detailed') view.setQuality(prefs.detailed);
+      if (inRace) game.configure(prefs);
       saveSettings();
       settings(inRace);
       $('dialog')
         .querySelector('[data-option="' + k + '"]')
         .focus({ preventScroll: true });
     };
-  }
 }
 function help() {
   state = 'help';
@@ -233,14 +402,15 @@ function help() {
         ['加速 / 刹车', 'W / S　或　↑ / ↓'],
         ['左右转向', 'A / D　或　← / →'],
         ['漂移', '方向键 + 空格'],
-        ['使用道具', 'E'],
+        ['使用前格 / 舍弃', 'E / 按住 Q 0.65 秒'],
+        ['复位', '按住 R 0.60 秒'],
         ['切换视角', 'C'],
         ['暂停 / 静音', 'Esc / M'],
       ]
         .map(([a, b]) => '<tr><th>' + a + '</th><td>' + b + '</td></tr>')
         .join('') +
-      '</table><p>倒数到 1 再按油门可加速起步。赛车会沿路线辅助转向，入弯要压住方向。漂移条变蓝或橙色时松开，就能加速出弯。</p>' +
-      '<p>贴近前车可借尾流超车。绿色箭头加速，橙色跳台飞跃。撞问号箱拾取道具，按 E 使用。计时赛保留加速带和跳台，关闭道具与对手。</p>' +
+      '</table><p>倒数到 1 再按油门可加速起步。标准档需自己转弯，休闲档自动跟弯。按住空格可以反打，蓝、橙或专业紫档松手喷射。松漂和压绿带相差不超过 0.25 秒即可组合。</p>' +
+      '<p>贴近前车可借尾流超车。绿色箭头加速，橙色跳台离地时点按空格做特技，中央起跳可做超级特技。东湖上层建议 148 km/h。撞问号箱拾取道具，按 E 使用。计时赛保留加速带和跳台，关闭道具与对手。复位或落水后仅供练习。</p>' +
       '<p class="small">触屏可在设置里开启自动油门，点道具图标即可使用。选车时可用左右键切赛道，上下键切车手，回车开始。</p>',
     [['知道了', returnMenu]]
   );
@@ -290,7 +460,7 @@ async function fullscreen() {
 function command(key, event) {
   if (state === 'loading' || state === 'error') return false;
   if (key === 'Tab' && !$('overlay').hidden) {
-    const controls = [...$('dialog').querySelectorAll('a,button')];
+    const controls = [...$('dialog').querySelectorAll('a,button:not(:disabled),summary')];
     const current = controls.indexOf(document.activeElement);
     controls[mod(current + (event.shiftKey ? -1 : 1), controls.length)]?.focus();
     return true;
@@ -302,7 +472,10 @@ function command(key, event) {
       state = 'racing';
       pause();
     } else if (state === 'finished') home();
-    else if (state !== 'home') returnMenu();
+    else if (state !== 'home') {
+      returnMenu();
+      recordLabel();
+    }
     return true;
   }
   if (key === 'KeyM') {
@@ -316,14 +489,14 @@ function command(key, event) {
   }
   if (state === 'racing') {
     if (key === 'KeyC') camera();
-    else if (key === 'KeyE') game.use();
     else return false;
     return true;
   }
   if (state === 'home') {
     const focused = document.activeElement;
     if (key === 'Enter' && (!focused.matches('button:focus-visible') || focused === $('start'))) start();
-    else if (key === 'ArrowLeft' || key === 'ArrowRight') choose(track + (key === 'ArrowLeft' ? -1 : 1), driver);
+    else if (key === 'ArrowLeft' || key === 'ArrowRight')
+      choose(track + (key === 'ArrowLeft' ? -1 : 1), driver);
     else if (key === 'ArrowUp' || key === 'ArrowDown') choose(track, driver + (key === 'ArrowUp' ? -1 : 1));
     else return false;
     return true;
@@ -344,6 +517,7 @@ function bind() {
   $('next').onclick = $('course').onclick = () => choose(track + 1, driver);
   $('previous').onclick = () => choose(track - 1, driver);
   $('audio').onclick = toggleAudio;
+  $('setup').onclick = () => settings();
   $('settings').onclick = () => settings();
   $('fullscreen').onclick = fullscreen;
   $('fullscreen').hidden = !document.fullscreenEnabled;
@@ -352,9 +526,6 @@ function bind() {
   $('camera').onclick = camera;
   $('pause').onclick = pause;
   $('start').onclick = start;
-  $('item').onclick = () => {
-    if (state === 'racing') game.use();
-  };
   window.addEventListener('blur', () => {
     input.clear();
     pause();
@@ -381,18 +552,33 @@ function bind() {
 }
 
 function frame(t) {
-  const dt = Math.max(0, Math.min(0.125, (t - last) / 1000));
+  const dt = Math.max(0, (t - last) / 1000);
   last = t;
   if (state === 'racing') {
-    debt += dt;
-    const keys = input.read(prefs.auto && game.countdown <= 0.83);
-    while (debt >= stepTime) {
-      game.step(keys);
-      debt -= stepTime;
+    if (warmFrames) {
+      if (--warmFrames === 0) clock.reset(performance.now());
+      requestAnimationFrame(frame);
+      return;
+    }
+    if (!manual)
+      clock.frame(
+        t,
+        (end) => {
+          game.step(input.read(end));
+          return !game.ended;
+        },
+        () => {
+          game.interrupt();
+          pause();
+        }
+      );
+    if (state !== 'racing') {
+      requestAnimationFrame(frame);
+      return;
     }
     for (const e of game.events) {
       sound.cue(e.kind);
-      if (e.message) overlay.notify(e.message, e.duration);
+      if (e.message) overlay.notify(e.message, e.duration, e.kind);
     }
     game.events.length = 0;
     sound.engine(game.player);
@@ -434,12 +620,66 @@ function boot() {
           return view.environment();
         },
         stats: view.stats,
+        sample() {
+          const p = game.player;
+          return {
+            tick: game.tick,
+            route: p.seg,
+            layer: p.air?.kind || p.surface.material,
+            local: p.u,
+            d: p.d,
+            s: p.s,
+            raw: p.rawSteer,
+            source: p.steerSource,
+            axis: p.axis,
+            wall: !!p.wall,
+            walls: p.walls,
+            guide: p.guide?.id,
+            steer: p.finalSteer,
+            speed: p.speed,
+            charge: p.drift.base,
+            purple: p.drift.purple,
+            level: p.drift.level,
+            energy: p.energy,
+            sources: p.power.log.map((e) => [e.kind, e.t, e.until]),
+            contact: p.struck,
+            practice: game.practice,
+          };
+        },
+        get reads() {
+          return reads;
+        },
+        manual(value = true) {
+          manual = value;
+          clock.reset(performance.now());
+        },
+        render() {
+          view.render(game, 0);
+          overlay.tick(0);
+        },
+        pump(n) {
+          for (let i = 0; i < n; i++) game.step(input.read(performance.now()));
+          this.render();
+        },
+        settle() {
+          this.render();
+          if (game.ended && state === 'racing') finish();
+        },
         advance(seconds, keys) {
           if (state === 'racing') for (let i = 0; i < seconds * 120 && !game.ended; i++) game.step(keys);
         },
-        preview(s, off = 0) {
-          game.player.s = s;
-          game.player.d = off;
+        preview(s, off = 0, seg = 'main', speed = 0) {
+          const p = game.player;
+          place(game.course, p, seg, s, off, speed);
+          p.gate = game.course.splits.filter((m) => p.s >= m).length;
+          p.landed = -999;
+          p.ramp = null;
+          p.drift = fresh();
+          p.slip = p.intent = 0;
+          p.choice = p.prediction = p.approach = p.guide = null;
+          clearSteering(p);
+          p.energy = evaluate(p, game.tick);
+
           view.render(game, 0);
           overlay.tick(0);
         },

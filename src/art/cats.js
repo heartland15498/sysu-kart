@@ -209,21 +209,24 @@ export function catDriver(parent, def, detailed = true) {
     0.053,
     9
   );
+  const paws = [];
   for (const side of [-1, 1]) {
+    const arm = group(body, side * 0.269, 0.131, 0.023);
+    paws.push(arm);
     pipe(
-      jacket,
+      arm,
       def.paint,
       [
-        [0.269 * side, 0.131, 0.023],
-        [0.345 * side, -0.006, 0.205],
-        [0.236 * side, 0.006, 0.419],
+        [0, 0, 0],
+        [0.076 * side, -0.137, 0.182],
+        [-0.033 * side, -0.125, 0.396],
       ],
       0.103,
       9
     );
-    egg(jacket, def.bib, side * 0.23, 0.026, 0.428, 0.106, 0.106, 0.108);
+    egg(arm, def.bib, -side * 0.039, -0.105, 0.405, 0.106, 0.106, 0.108);
     for (let j = 0; j < 2; j++)
-      egg(jacket, def.fur, side * (0.224 + j * 0.047), 0.068, 0.501, 0.029, 0.044, 0.037, 10);
+      egg(arm, def.fur, side * (-0.045 + j * 0.047), -0.063, 0.478, 0.029, 0.044, 0.037, 10);
   }
   bakeSolids(jacket, 0, false);
   const tail = group(parent, -0.31, 0.66, -0.44);
@@ -260,5 +263,14 @@ export function catDriver(parent, def, detailed = true) {
     tail.rotation.z = -Math.sin(time * 2.61) * 0.24;
     tail.rotation.x = 0.109 * Math.sin(time * 3.1);
   }
-  return { update, body, head };
+  function trick(level, phase) {
+    const wave = Math.sin(phase * Math.PI);
+    for (const [i, arm] of paws.entries()) {
+      const lift = level && (i === 1 || def.id === 'cream' || level >= 2) ? wave : 0;
+      arm.rotation.x = -2.3 * lift;
+      arm.rotation.z = (i ? 1 : -1) * lift * (0.58 + 0.24 * Math.cos(phase * 18));
+    }
+    if (level) tail.rotation.z += wave * Math.sin(phase * 18);
+  }
+  return { update, body, head, trick };
 }

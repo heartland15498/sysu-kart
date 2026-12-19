@@ -231,7 +231,7 @@ function waterfront(root, { mat, roof, windowUnit }) {
   const shrubs = randomSource(508);
   for (let i = 0; i < 34; i++) {
     const x = 426 + i * 2.92;
-    if ((x > 462 && x < 484) || (x > 503 && x < 510)) continue;
+    if ((x > 462 && x < 484) || (x > 494 && x < 517)) continue;
     const z = 173 + Math.min(10, (x - 424) * 0.103);
     for (let j = 0; j < 3; j++)
       egg(
@@ -265,7 +265,8 @@ function waterfront(root, { mat, roof, windowUnit }) {
     block(home, 0xbeb9a2, 0, y + 1.09, 4.987, 37.45, 0.107, 0.153);
   }
   roof(home, 41.51, 12.451, 4.728, 14.09, slate, 1, true);
-  for (let j = 0; j < 10; j++) block(home, stepTone(j), 0, 0.12 + j * 0.254, 8.9 - j * 0.403, 8.87, 0.257, 0.407);
+  for (let j = 0; j < 10; j++)
+    block(home, stepTone(j), 0, 0.12 + j * 0.254, 8.9 - j * 0.403, 8.87, 0.257, 0.407);
   for (const e of [-1, 1]) {
     for (let i = 0; i < 8; i++)
       egg(home, i % 2 ? 0x506f29 : 0x699331, e * (6.236 + i * 1.62), 0.53, 6.812, 1.19, 1.004, 1.46, 10);
