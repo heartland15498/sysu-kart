@@ -6,34 +6,84 @@ import assert from 'node:assert/strict';
 import { courses, start, position } from './setup.mjs';
 import { advance, place, rank, select } from '../src/sim/progress.js';
 import { grade, catchDeck, prediction } from '../src/sim/flight.js';
-import { contacts, shove, loss, wall, sidePush, draft } from '../src/sim/contact.js';
+import { contacts, shove, loss, wall, sidePush, draft, overlap } from '../src/sim/contact.js';
 const near = (a, b, tol = 1e-6) => assert.ok(Math.abs(a - b) < tol, a + ' vs ' + b);
+test('新弯道按实际弧长计时，起终点首尾相接，长直段包含跳台或分路', () => {
+  for (const c of courses) {
+    near(c.station(0), 0);
+    near(c.station(c.surveyLength), c.length);
+    let previous = -1;
+    for (let s = 0; s < c.surveyLength; s += 0.5) {
+      const mapped = c.station(s);
+      assert.ok(mapped > previous);
+      previous = mapped;
+    }
+    const lengths = [];
+    let straight = 0;
+    for (let m = 0; m < c.length; m++) {
+      const a = c.sample(m);
+      const b = c.sample(m + 1);
+      near(Math.hypot(a.x - b.x, a.z - b.z), 1, 0.004);
+      if (Math.abs(c.curve(m, 5)) < 0.004) straight++;
+      else if (straight) {
+        lengths.push({ begin: m - straight, end: m });
+        straight = 0;
+      }
+    }
+    if (straight) lengths[0].begin -= straight;
+    let total = 0;
+    for (const { begin, end } of lengths) {
+      total += end - begin;
+      assert.ok(end - begin <= (c.index ? 115 : 165));
+      if (end - begin > 95) {
+        assert.ok(
+          [...c.pads, ...c.forks].some((v) => {
+            const u = v.start ?? v.u;
+            return (v.kind === 'ramp' || v.start != null) && u > begin && u < end;
+          })
+        );
+      }
+    }
+    assert.ok(total / c.length < 0.4);
+  }
+});
 test('里程、点位、最小半径、东湖毛宽与岭南路落地净距', () => {
   const [s, c] = courses;
-  near(s.length, 1237, 0.01);
-  near(c.length, 2337, 0.01);
+  near(s.surveyLength, 1237, 0.01);
+  near(c.surveyLength, 2337, 0.01);
+  near(s.length, 1253.965, 0.01);
+  near(c.length, 2369.06, 0.01);
   near(c.shift, 10.958486);
   for (const [i, t] of courses.entries()) {
     assert.deepEqual(
-      t.pads.filter((b) => b.seg === 'main').map((b) => Math.round(b.u)),
-      i ? [90, 354, 658, 897, 1156, 1453, 1647, 1923, 2222] : [90, 354, 565, 866, 1115]
+      t.pads.filter((b) => b.seg === 'main').map((b) => b.u),
+      (i
+        ? [90, 354, 658, 897, 1156, 1453, 1636 + t.shift, 1912 + t.shift, 2211 + t.shift]
+        : [90, 354, 565, 866, 1115]
+      ).map(t.station)
     );
     assert.deepEqual(
-      t.boxes.map((b) => Math.round(b.u)),
-      i ? [52, 274, 539, 828, 982, 1324, 1599, 1845, 2163] : [52, 274, 533, 780, 1148]
+      t.boxes.map((b) => b.u),
+      (i
+        ? [52, 274, 539, 828, 982, 1324, 1588 + t.shift, 1834 + t.shift, 2152 + t.shift]
+        : [52, 274, 533, 780, 1148]
+      ).map(t.station)
     );
-    assert.deepEqual(t.splits.map(Math.round), i ? [365, 735, 1050, 1360, 1711, 2021] : [365, 610, 935]);
-    assert.equal(t.progress('A', t.segments.A.length / 2), 408);
+    assert.deepEqual(
+      t.splits,
+      (i ? [365, 735, 1050, 1360, 1700 + t.shift, 2010 + t.shift] : [365, 610, 935]).map(t.station)
+    );
+    near(t.progress('A', t.segments.A.length / 2), t.station(408));
     for (const f of t.forks) near(t.progress(f.id, f.length), f.end);
   }
   assert.equal(s.surface('B', 17.999).grip, 0.85);
   assert.equal(s.surface('B', 18).grip, 0.97);
   assert.ok(!c.segments.B);
-  for (let i = 1455.5; i <= 1505.5; i += 0.2) near(c.curve(i, 1), 0, 0.00001);
+  for (let i = c.station(1455.5); i <= c.station(1505.5); i += 0.2) near(c.curve(i, 1), 0, 0.00001);
   let min = Infinity;
   for (let u = c.lip; u <= c.anchor + 0.001; u += 0.25) {
     const a = c.surface('lower', u);
-    for (let i = 1060; i < 1220; i += 0.25) {
+    for (let i = c.station(1060); i < c.station(1220); i += 0.25) {
       const b = c.surface('main', i);
       min = Math.min(min, Math.hypot(a.x - b.x, a.z - b.z) - b.half - 5);
     }
@@ -135,13 +185,14 @@ test('实际触水才救援，重过木坡无奖励、岸上无特技', () => {
       p = r.player,
       c = r.course;
     position(r, p, c.lip - 0.01, 0, 30, 'lake');
-    p.safe.push({ ...c.sample(1054), seg: 'main', s: 1054, u: 1054, round: 0 });
+    const rescue = c.segments.lake.start - 4;
+    p.safe.push({ ...c.sample(rescue), seg: 'main', s: rescue, u: rescue, round: 0 });
     p.moveYaw -= sign * 0.3;
     for (let i = 0; i < 145 && !p.rescue && p.landed < 0; i++) r.step({ gas: true, drift: !!p.air });
     assert.equal(p.tricks, 0);
     if (sign < 0) {
       assert.equal(p.rescue, 144);
-      assert.equal(p.s, 1054);
+      assert.equal(p.s, rescue);
       assert.ok(r.practice);
       for (let i = 0; i < 144; i++) r.step({ gas: true });
       assert.equal(p.rescue, 0);
@@ -153,12 +204,29 @@ test('实际触水才救援，重过木坡无奖励、岸上无特技', () => {
     assert.ok(!p.air);
   }
 });
+test('紧凑车身的并排、追尾和垂直交会距离', () => {
+  const a = { x: 0, z: 0, bodyYaw: 0 };
+  assert.ok(overlap(a, { ...a, x: 0.599 }));
+  assert.ok(!overlap(a, { ...a, x: 0.601 }));
+  assert.ok(overlap(a, { ...a, z: 0.689 }));
+  assert.ok(!overlap(a, { ...a, z: 0.691 }));
+  assert.ok(!overlap(a, { ...a, z: 1.8 }));
+  assert.ok(overlap(a, { ...a, x: 0.644, bodyYaw: Math.PI / 2 }));
+  assert.ok(!overlap(a, { ...a, x: 0.646, bodyYaw: Math.PI / 2 }));
+  const r = start(0, 0, 'cup');
+  const [back, front] = r.grid;
+  position(r, back, 810, 0, 140 / 3.6);
+  position(r, front, 810.9, 0, 120 / 3.6);
+  contacts(r, [back, front]);
+  near(back.speed * 3.6, 140);
+  near(front.speed * 3.6, 120);
+});
 test('碰撞、72步共用额度、尾流、推墙差额与高度', () => {
   const r = start(0, 0, 'cup'),
     [a, b] = r.grid;
   for (const h of [0.8, 0.8001]) {
     position(r, a, 810, 0, 140 / 3.6);
-    position(r, b, 811.8, 0, 120 / 3.6);
+    position(r, b, 810.66, 0, 120 / 3.6);
     b.old.y = b.y = h;
     r.pairs = {};
     contacts(r, [a, b]);
@@ -177,7 +245,7 @@ test('碰撞、72步共用额度、尾流、推墙差额与高度', () => {
     a.budget.reduce((s, x) => s + x.amount, 0),
     0.54
   );
-  position(r, a, 820, 3.2, 30 * 0.92);
+  position(r, a, 820, 3.35, 30 * 0.92);
   shove(a, 150, 0.32, 30, 0.08);
   r.tick = 151;
   a.moveYaw -= Math.asin(6 / a.speed);
@@ -233,21 +301,61 @@ test('回主路时不补领已绕过的设施、跳台或箱排', () => {
     }
 });
 
+test('两侧路沿正逆向擦碰，轻擦沿切线滑行，重碰限制回弹角且保留原扣速', () => {
+  for (const side of [-1, 1])
+    for (const reverse of [false, true])
+      for (const [normal, rebound] of [
+        [1.5, 0],
+        [2.1, 0.00035],
+        [6, 0.014],
+        [15, 0.028],
+      ]) {
+        const r = start(1, 0, 'time', 'pro'),
+          p = r.player;
+        position(r, p, r.course.station(1461), side * 3.31, 30);
+        const tangent = p.surface.yaw + (reverse ? Math.PI : 0);
+        const inward = reverse ? -side : side;
+        p.moveYaw = p.bodyYaw = tangent - inward * Math.asin(normal / p.speed);
+        wall(r, p);
+        assert.ok(p.wall && p.walls === 1);
+        near(p.moveYaw, tangent + inward * rebound);
+        near(p.bodyYaw, p.moveYaw);
+        near(p.speed, 30 * (1 - loss(normal)));
+      }
+});
+
+test('标准辅助碰边后只轻推离开路沿，余舵消退后可继续直行', () => {
+  for (const side of [-1, 1]) {
+    const r = start(1, 0, 'time', 'standard'),
+      p = r.player;
+    position(r, p, r.course.station(1461), side * 3.21, 30);
+    p.bodyYaw = p.moveYaw = p.surface.yaw - (side * Math.PI) / 15;
+    const straight = { gas: true, steer: 0, steerSource: 'key' };
+    r.step(straight);
+    assert.ok(p.wall);
+    const contact = p.d;
+    for (let i = 0; i < 36; i++) r.step(straight);
+    const travel = side * (contact - p.d);
+    assert.ok(travel > 0.13 && travel < 0.225, '碰后 0.3 秒横移 ' + travel);
+    assert.ok(!p.wall && !p.assistSteer && p.walls === 1);
+  }
+});
+
 test('平行擦边不扣速，顶墙后退让，夹困从安全点恢复', () => {
   const r = start(0, 0, 'time', 'pro'),
     p = r.player;
-  position(r, p, 820, 2.999, 30);
+  position(r, p, 820, 3.299, 30);
   wall(r, p);
   assert.ok(!p.wall);
   assert.equal(p.speed, 30);
-  p.d = 3.01;
+  p.d = 3.31;
   p.speed = 0;
   p.ds = 0;
   for (let i = 1; i <= 180; i++) {
     r.tick = i;
     wall(r, p);
     recovery(r, p, { gas: true });
-    if (i === 42) near(p.d, 2.7);
+    if (i === 42) near(p.d, 3.0);
     if (i === 96) assert.equal(p.unpin, 156);
     if (i < 180) assert.ok(!r.practice);
   }
@@ -282,7 +390,7 @@ test('标线连续，避开绿带并落在合法通道，按车身宽度检查�
           const a = c.surface(seg, s, d);
           assert.ok(d >= -a.left + 0.17 && d <= a.right - 0.17);
           if (last) assert.ok(Math.hypot(a.x - last.x, a.z - last.z) < 0.7, l.id + ' ' + u);
-          if (Math.abs(u - 354) <= 2.5) assert.ok(d > 0.25);
+          if (Math.abs(u - c.station(354)) <= 2.5) assert.ok(d > 0.25);
           last = a;
         }
         for (const speed of [110, 150]) {
@@ -371,7 +479,7 @@ test('预告被特技、预测、离开主路、复位与救援打断，东湖�
     { resetAt: 2 },
     { rescue: 144 },
   ]) {
-    const p = { round: 0, seg: 'main', speed: 32, ds: 0.26, u: 980 };
+    const p = { round: 0, seg: 'main', speed: 32, ds: 0.26, u: c.segments.lake.start - 78 };
     updateGuide(c, p, 1);
     assert.equal(p.guide.id, 'C');
     Object.assign(p, extra);
@@ -380,7 +488,7 @@ test('预告被特技、预测、离开主路、复位与救援打断，东湖�
     Object.assign(p, { air: null, prediction: null, seg: 'main', rescue: 0 });
     updateGuide(c, p, 3);
     assert.ok(!p.guide);
-    p.u = 1059;
+    p.u = c.segments.lake.start + 1;
     updateGuide(c, p, 4);
     assert.ok(!p.guide);
   }
@@ -391,7 +499,7 @@ test('同一组按键，开关引导不改变飞跃、落点、分流、奖励�
       p = r.player,
       q = timeline();
     if (!on) r.options.predict = false;
-    position(r, p, 935, 0, 110 / 3.6);
+    position(r, p, r.course.station(935), 0, 110 / 3.6);
     q.push(0, 'gas', 'gas');
     for (const [at, type] of [
       [360, 'down'],
@@ -413,6 +521,25 @@ test('同一组按键，开关引导不改变飞跃、落点、分流、奖励�
     return samples;
   }
   assert.deepEqual(run(true), run(false));
+});
+
+test('落到玻璃桥以下时保留浮桥预告，轨迹的终点落在实际桥面', () => {
+  const r = start(1, 0, 'time', 'standard'),
+    p = r.player,
+    c = r.course;
+  position(r, p, c.lip - 12.1, 0, 26, 'lake');
+  let below = false;
+  for (let i = 0; i < 220 && p.landed < 0; i++) {
+    r.step({ gas: true });
+    if (p.air?.kind !== 'lake' || p.y >= 1.5 || p.u < c.lip + 37) continue;
+    const a = prediction(c, p, r.tick);
+    below = true;
+    assert.equal(a.layer, 'lower');
+    assert.ok(a.f >= a.from);
+    near(1.5 + a.v * a.duration - 9 * a.duration ** 2, 0);
+  }
+  assert.ok(below && p.landed > 0);
+  assert.equal(p.seg, 'lower');
 });
 
 test('上层实际接车后立即收起预测，不再提示浮桥', () => {

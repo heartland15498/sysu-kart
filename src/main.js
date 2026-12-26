@@ -2,12 +2,16 @@ import { clearSteering } from './sim/drive.js';
 import { place } from './sim/progress.js';
 import { fresh } from './sim/drift.js';
 import { evaluate } from './sim/boost.js';
-import data from '../data/south.json';
+import data from '../data/south.json' with { type: 'json' };
 import { tracks, drivers, catCount, stepTime } from './config.js';
 import { makeCourse, mod } from './course.js';
 import { createRace, clockText } from './race.js';
 import { createView } from './view.js';
+import { texturePack } from './art/texture-pack.js';
+import { decodeTextures } from './art/textures.js';
 import { $, show, hud, miniMap } from './hud.js';
+import { mountAtlas } from './atlas.js';
+import { downloadMap } from './cartography.js';
 import { icon, avatar } from './icons.js';
 import { controls, simulationClock } from './input.js';
 import { mixer } from './audio.js';
@@ -38,7 +42,7 @@ const prefs = settingsData({
 });
 const courses = tracks.map((_, i) => makeCourse(data, i));
 const sound = mixer(prefs.audio);
-let view, game, overlay;
+let view, game, overlay, atlas;
 let track = 0,
   driver = 0,
   mode = 'cup',
@@ -68,7 +72,8 @@ function recordLabel() {
       : '六车同场竞速　·　抢先冲线';
   const overall = mode === 'time' ? reference(course, driver, { ...prefs, ghost: 'best' }) : null;
   if (overall)
-    $('record').textContent += ' · 综合 ' + drivers[overall.driver].name + ' ' + clockText(overall.time, true);
+    $('record').textContent +=
+      ' · 综合 ' + drivers[overall.driver].name + ' ' + clockText(overall.time, true);
   $('setup').textContent =
     labels.assist[prefs.assist] +
     '辅助　·　' +
@@ -165,18 +170,25 @@ function start() {
   show('race', true);
   state = 'racing';
   sound.cue('tick');
-  // Let the browser present the opening grid and HUD before timing the countdown.
-  // The first animation callback can still belong to the frame that started the race.
+  // The first callback can still belong to the click. Warm the first
+  // composited frame before starting the countdown clock.
   warmFrames = 2;
   last = performance.now();
 }
 function pause() {
   if (state !== 'racing') return;
-  state = 'paused';
   game.suspend();
+  pauseMenu();
+}
+function pauseMenu() {
+  state = 'paused';
   dialog(
     game.practice === '运行中断' ? '运行中断 · 本圈仅供练习' : '比赛暂停',
-    '<p>' + game.course.title + '　·　' + clockText(game.elapsed) + '</p>',
+    '<p>' +
+      game.course.title +
+      '　·　' +
+      clockText(game.elapsed) +
+      '<button id="pausedAtlas">查看地图</button></p>',
     [
       ['继续比赛', resume],
       ['比赛设置', () => settings(true)],
@@ -184,6 +196,26 @@ function pause() {
       ['返回选车', home],
     ]
   );
+  $('pausedAtlas').onclick = openAtlas;
+}
+function openAtlas() {
+  if (state !== 'paused' && state !== 'home') return;
+  const paused = state === 'paused';
+  state = 'map';
+  $('dialog').classList.add('campusMap');
+  dialog(courses[track].title, '<div class="atlas"></div>', [
+    [paused ? '返回暂停菜单' : '返回选车', exitAtlas],
+  ]);
+  atlas = mountAtlas($('dialog').querySelector('.atlas'), data, courses[track], paused ? game.player : null);
+}
+function exitAtlas() {
+  atlas?.dispose();
+  atlas = null;
+  $('dialog').classList.remove('campusMap');
+  if (game) {
+    pauseMenu();
+    $('pausedAtlas').focus({ preventScroll: true });
+  } else returnMenu();
 }
 function resume() {
   if (state !== 'paused') return;
@@ -326,7 +358,8 @@ function settings(inRace = false) {
           (locked(k) ? ' · 已锁定' : '　›') +
           '</strong></button>'
       )
-      .join('') + '<p class="small">休闲自动跟弯，标准仅防撞，专业可蓄紫漂。计时赛按赛道、车手和辅助分组。</p>',
+      .join('') +
+      '<p class="small">休闲自动跟弯，标准仅防撞，专业可蓄紫漂。计时赛按赛道、车手和辅助分组。</p>',
     [
       ['完成', back],
       ...(!inRace
@@ -336,38 +369,34 @@ function settings(inRace = false) {
               () => {
                 const c = courses[track],
                   old = history(c, mode),
-                  rec = history(c, mode, prefs.assist, driver);
+                  previous = history(c, mode, prefs.assist, driver, 'south-4'),
+                  rec = history(c, mode, prefs.assist, driver, 'south-3');
                 const times = (values) => values.map((v) => clockText(v, true)).join('　');
-                const group =
-                  rec || mode === 'time'
-                    ? ' · ' +
-                      drivers[rec?.driver ?? driver].name +
-                      ' · ' +
-                      labels.assist[rec?.assist ?? prefs.assist]
+                const line = (label, entry) => {
+                  const group =
+                    mode === 'time' ? ' · ' + drivers[driver].name + ' · ' + labels.assist[prefs.assist] : '';
+                  const splits = entry?.splits?.length
+                    ? '<p>最佳圈分段　' +
+                      times(entry.splits) +
+                      '</p><p>最快单段　' +
+                      times(entry.bestSplits) +
+                      '</p>'
                     : '';
+                  return '<p>' + label + group + '　' + clockText(entry?.time, true) + '</p>' + splits;
+                };
                 dialog(
                   '旧版纪录',
                   '<p>' +
                     c.title +
                     (mode === 'cup' ? ' · 竞速赛' : ' · 计时赛') +
                     '</p>' +
-                    '<p>v0.3.0' +
-                    group +
-                    '　' +
-                    clockText(rec?.time, true) +
-                    '</p>' +
-                    (rec?.splits?.length
-                      ? '<p>最佳圈分段　' +
-                        times(rec.splits) +
-                        '</p><p>最快单段　' +
-                        times(rec.bestSplits) +
-                        '</p>'
-                      : '') +
+                    line('原路线 · v0.3.1', previous) +
+                    line('v0.3.0', rec) +
                     '<p>v0.2.1　' +
                     clockText(old?.time) +
                     '</p>' +
                     (Array.isArray(old?.splits) ? old.splits.map((v) => clockText(v)).join('　') : '') +
-                    '<p>旧规则成绩不参与当前排名。</p>',
+                    '<p>旧路线纪录仅供查看。新路线单独计时，影子车从新路线的首个有效成绩开始。</p>',
                   [['返回', () => settings()]]
                 );
               },
@@ -423,21 +452,12 @@ function credits() {
       __GAME_VERSION__ +
       '　·　康乐园</p>' +
       '<p>个人兴趣作品，与学校官方无关。南校园以公开地图、航拍和地面照片为参考，路线、树位、楼体与视距经过游戏化调整，请勿用于导航。</p>' +
-      '<p class="small">实景参照　<a href="https://m.thepaper.cn/newsDetail_forward_23531385" target="_blank" rel="noopener">高空俯瞰康乐园</a>　<a href="https://huacheng.gz-cmc.com/pages/2024/11/11/SF12901525cb9b97328aef476aa1aafc.html" target="_blank" rel="noopener">百年中大图集</a>　<a href="https://www.chinanews.com/sh/2024/04-03/10192895.shtml" target="_blank" rel="noopener">红楼实景</a></p>' +
-      '<p>灵感来自 <a href="https://github.com/pei711/xmu-kart" target="_blank" rel="noopener">厦园飞车</a>。场景和校园猫由程序生成，渲染使用 Three.js（MIT）。</p>' +
+      '<p class="small">实景参照　<a href="https://www.sysu.edu.cn/xxg/zdxq.htm" target="_blank" rel="noopener">南校园地图</a>　<a href="https://m.thepaper.cn/newsDetail_forward_23531385" target="_blank" rel="noopener">高空俯瞰康乐园</a>　<a href="https://huacheng.gz-cmc.com/pages/2024/11/11/SF12901525cb9b97328aef476aa1aafc.html" target="_blank" rel="noopener">百年中大图集</a>　<a href="https://www.chinanews.com/sh/2024/04-03/10192895.shtml" target="_blank" rel="noopener">红楼实景</a></p>' +
+      '<p>灵感来自 <a href="https://github.com/pei711/xmu-kart" target="_blank" rel="noopener">厦园飞车</a>。校园与猫车由程序建模。部分地表、红砖、树皮和叶片材质来自 <a href="https://polyhaven.com/license" target="_blank" rel="noopener">Poly Haven（CC0）</a>。渲染使用 Three.js（MIT）。</p>' +
       '<p class="footnote"><a href="https://openfreemap.org/" target="_blank" rel="noopener">OpenFreeMap</a> · <a href="https://openmaptiles.org/" target="_blank" rel="noopener">© OpenMapTiles</a> · <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap contributors</a>。衍生地图数据按 <a href="https://opendatacommons.org/licenses/odbl/1-0/" target="_blank" rel="noopener">ODbL 1.0</a> 提供。</p>',
     [
       ['返回', returnMenu],
-      [
-        '下载地图数据',
-        () => {
-          const a = document.createElement('a');
-          a.href = URL.createObjectURL(new Blob([JSON.stringify(data)], { type: 'application/json' }));
-          a.download = 'sysu-south-circuits.json';
-          a.click();
-          setTimeout(() => URL.revokeObjectURL(a.href), 2000);
-        },
-      ],
+      ['下载地图数据', () => downloadMap(data)],
     ]
   );
 }
@@ -459,14 +479,19 @@ async function fullscreen() {
 }
 function command(key, event) {
   if (state === 'loading' || state === 'error') return false;
+  if (state === 'map' && event.target?.tagName === 'SELECT' && key !== 'Escape' && key !== 'Tab')
+    return false;
   if (key === 'Tab' && !$('overlay').hidden) {
-    const controls = [...$('dialog').querySelectorAll('a,button:not(:disabled),summary')];
+    const controls = [
+      ...$('dialog').querySelectorAll('a,button:not(:disabled),summary,canvas[tabindex],select'),
+    ];
     const current = controls.indexOf(document.activeElement);
     controls[mod(current + (event.shiftKey ? -1 : 1), controls.length)]?.focus();
     return true;
   }
   if (key === 'Escape' || key === 'KeyP') {
-    if (state === 'racing') pause();
+    if (state === 'map') exitAtlas();
+    else if (state === 'racing') pause();
     else if (state === 'paused') resume();
     else if (state === 'options') {
       state = 'racing';
@@ -516,6 +541,7 @@ function bind() {
   for (const id of ['cup', 'time']) $(id).onclick = () => choose(track, driver, id);
   $('next').onclick = $('course').onclick = () => choose(track + 1, driver);
   $('previous').onclick = () => choose(track - 1, driver);
+  $('openAtlas').onclick = openAtlas;
   $('audio').onclick = toggleAudio;
   $('setup').onclick = () => settings();
   $('settings').onclick = () => settings();
@@ -556,6 +582,7 @@ function frame(t) {
   last = t;
   if (state === 'racing') {
     if (warmFrames) {
+      view.render(game, 0);
       if (--warmFrames === 0) clock.reset(performance.now());
       requestAnimationFrame(frame);
       return;
@@ -568,6 +595,10 @@ function frame(t) {
           return !game.ended;
         },
         () => {
+          // The driver can stall the first visible draw even after warm().
+          // The clock has just resynchronised and no input or time has
+          // elapsed if the countdown is still at its initial tick.
+          if (game.tick === -360) return;
           game.interrupt();
           pause();
         }
@@ -595,8 +626,9 @@ function frame(t) {
   }
   requestAnimationFrame(frame);
 }
-function boot() {
+async function boot() {
   try {
+    await decodeTextures(texturePack);
     view = createView($('world'), data, courses, prefs.detailed);
     bind();
     saveSettings();

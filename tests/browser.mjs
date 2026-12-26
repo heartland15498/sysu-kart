@@ -4,10 +4,12 @@ import { readFile, mkdir } from 'node:fs/promises';
 import { pathToFileURL } from 'node:url';
 import assert from 'node:assert/strict';
 import { clearanceScan } from './clearance.mjs';
+import { checkGuide, checkHomeAtlas, checkPausedAtlas, checkPlanting } from './atlas.mjs';
 
 await mkdir('artifacts/steering-forks', { recursive: true });
 const production = await readFile('dist/中大飞车.html', 'utf8');
 assert.ok(!production.includes('driveTest'), 'Test hook accidentally bundled');
+assert.equal(production.split('vectorSource').length - 1, 1, '地图底图只应内嵌一次');
 assert.equal(production, await readFile('dist/index.html', 'utf8'));
 assert.equal(production, await readFile('中大飞车.html', 'utf8'));
 assert.ok(production.includes('three.js authors'));
@@ -85,9 +87,11 @@ const advance = (p, seconds, keys = { gas: true }) =>
 
 try {
   console.log(browser.version());
+  await checkGuide(browser);
   const release = await newGame({ viewport: { width: 1440, height: 810 } }, false);
   assert.equal(await release.evaluate(() => typeof window.driveTest), 'undefined');
   await snapshot(release, 'title');
+  await checkHomeAtlas(release, snapshot);
   assert.deepEqual(await release.locator('#home nav button').evaluateAll((list) => list.map((b) => b.id)), [
     'audio',
     'settings',
@@ -100,6 +104,20 @@ try {
   await release.click('#dialog .primary');
   await release.click('#time');
   await release.evaluate(() => {
+    localStorage.setItem(
+      'sysu-kart.v2.time.south-4.hall.standard.0',
+      JSON.stringify({
+        time: 42,
+        assist: 'standard',
+        track: 'hall',
+        driver: 0,
+        splitVersion: 1,
+        splits: [10, 10, 10, 12],
+        bestSplits: [9, 9, 9, 11],
+        runId: 'former',
+        replayId: 'former',
+      })
+    );
     localStorage.setItem(
       'sysu-kart.v2.time.south-3.hall.standard.0',
       JSON.stringify({
@@ -115,6 +133,7 @@ try {
   });
   await release.click('#settings');
   await release.getByText('查看旧版纪录', { exact: true }).click();
+  assert.match(await release.locator('#dialog').innerText(), /原路线.*阿橘.*标准.*00:42.000/);
   assert.match(await release.locator('#dialog').innerText(), /v0.3.0.*阿橘.*标准.*00:48.000/);
   assert.match(await release.locator('#dialog').innerText(), /最快单段.*00:11.000/);
   await snapshot(release, 'history');
@@ -149,6 +168,7 @@ try {
     window.driveTest.manual();
     window.originalCampus = window.driveTest.environment.campus;
   });
+  await checkPlanting(p);
   await p.keyboard.press('t');
   assert.equal((await inspect(p)).state, 'home');
   for (let i = 0; i < 2; i++) {
@@ -167,10 +187,44 @@ try {
   await p.click('#dialog .primary');
   await p.click('#start');
   await profile(p, 'six');
+  const gridSize = await p.evaluate(() => {
+    const { racers, course } = driveTest.environment;
+    // Inspect the rendered silhouette as well as the scalar. A wider bumper
+    // or hub would invalidate the side-by-side spacing even at the same scale.
+    const { root, suspension } = racers[0];
+    const inverse = root.matrixWorld.clone().invert(),
+      point = root.position.clone();
+    let left = Infinity,
+      right = -Infinity;
+    suspension.traverseVisible((node) => {
+      if (!node.isMesh) return;
+      const positions = node.geometry.attributes.position;
+      for (let i = 0; i < positions.count; i++) {
+        point.fromBufferAttribute(positions, i).applyMatrix4(node.matrixWorld).applyMatrix4(inverse);
+        if (point.y > 1.22) continue;
+        left = Math.min(left, point.x);
+        right = Math.max(right, point.x);
+      }
+    });
+    const body = (right - left) * root.scale.x;
+    const { player, grid } = driveTest.race;
+    const other = grid.find((q) => q !== player && Math.abs(q.s - player.s) < 0.01);
+    return {
+      cars: racers.map(({ root }) => root.scale.toArray()),
+      width: 2 * course.surface('main', 0).half,
+      cameraScale: course.raceScale,
+      body,
+      space: Math.hypot(player.x - other.x, player.z - other.z) - body,
+    };
+  });
+  assert.deepEqual(gridSize.cars, Array(6).fill([0.28, 0.28, 0.28]));
+  assert.equal(gridSize.width, 7.2);
+  assert.equal(gridSize.cameraScale, 0.72);
+  assert.ok(gridSize.body > 0.59 && gridSize.body <= 0.6 && gridSize.space > 1.63, JSON.stringify(gridSize));
   await p.keyboard.down('w');
   await p.evaluate(() => driveTest.pump(624));
   assert.ok((await inspect(p)).v > 10);
-  await p.evaluate(() => driveTest.preview(303, 0, 'main', 31));
+  await p.evaluate(() => driveTest.preview(driveTest.environment.course.station(303), 0, 'main', 31));
   await p.keyboard.down('a');
   await p.keyboard.down('Space');
   await p.evaluate(() => driveTest.pump(56));
@@ -195,9 +249,10 @@ try {
   assert.ok(cameraHeight < 3.68, 'High camera must clear the finish lights');
   await p.keyboard.press('c');
   const sideOffset = await p.evaluate(() => {
-    window.driveTest.preview(84, -2.8);
+    const pos = driveTest.environment.course.station(84);
+    window.driveTest.preview(pos, -2.8);
     const { course, camera } = window.driveTest.environment;
-    const v = course.sample(84 - 3.5 * course.raceScale);
+    const v = course.sample(pos - 3.5 * course.raceScale);
     return Math.hypot(camera.position.x - v.x, camera.position.z - v.z);
   });
   assert.ok(sideOffset < 3.08, 'Low camera must remain between the barriers');
@@ -259,6 +314,38 @@ try {
   await p.locator('#drivers button').nth(2).click();
   await p.click('#start');
   await advance(p, 4);
+  const jump = await p.evaluate(() => {
+    const { course, racers, camera } = driveTest.environment,
+      p = driveTest.race.player;
+    driveTest.preview(course.lip - 12.1, 0, 'lake', 26);
+    let shadow, under, tilt;
+    for (let i = 0; i < 220 && p.landed < 0; i++) {
+      driveTest.race.step({ gas: true });
+      if (p.ramp && !tilt && p.u > course.lip - 5) {
+        driveTest.render();
+        tilt = racers[0].suspension.rotation.x;
+      }
+      if (p.air?.kind === 'lake' && p.y > 2.6 && !shadow) {
+        driveTest.render();
+        const { contact, root } = racers[0];
+        shadow = { y: contact.getWorldPosition(root.position.clone()).y, opacity: contact.material.opacity };
+      }
+      if (p.air?.kind === 'lake' && p.y < 1 && p.u > course.lip + 37 && !under) {
+        driveTest.render();
+        under = {
+          beam: driveTest.environment.track.getObjectByName('东湖桥边梁').visible,
+          arm: Math.hypot(p.x - camera.position.x, p.z - camera.position.z),
+        };
+      }
+    }
+    return { shadow, under, tilt, landing: p.seg };
+  });
+  assert.ok(
+    jump.tilt < -0.1 && jump.shadow.y > 0.04 && jump.shadow.y < 0.09 && jump.shadow.opacity < 0.3,
+    JSON.stringify(jump)
+  );
+  assert.ok(jump.under && !jump.under.beam && jump.under.arm > 2.3, JSON.stringify(jump));
+  assert.equal(jump.landing, 'lower');
   for (const [seg, u] of [
     ['main', 1040],
     ['bamboo', 62],
@@ -268,7 +355,11 @@ try {
     ['main', 1218],
     ['main', 1453],
   ]) {
-    await p.evaluate(([seg, u]) => driveTest.preview(u, 0, seg, 30), [seg, u]);
+    await p.evaluate(
+      ([seg, u]) =>
+        driveTest.preview(seg === 'main' ? driveTest.environment.course.station(u) : u, 0, seg, 30),
+      [seg, u]
+    );
     await snapshot(p, seg + u);
   }
   for (let camera = 0; camera < 3; camera++) {
@@ -288,7 +379,7 @@ try {
         ['main', 1220],
         ['main', 1453],
       ]) {
-        driveTest.preview(u, 0, seg, 32);
+        driveTest.preview(seg === 'main' ? course.station(u) : u, 0, seg, 32);
         result.push([seg, u, ...camera.position.toArray()]);
       }
       return result;
@@ -297,6 +388,7 @@ try {
     console.log('camera', camera, JSON.stringify(frames));
   }
   await p.click('#pause');
+  await checkPausedAtlas(p, snapshot);
   await p.locator('#dialog .action').nth(2).click();
   await advance(p, 230);
   await p.waitForFunction(() => window.driveTest.state === 'finished');
@@ -324,10 +416,15 @@ try {
   });
   await snapshot(p, 'ghost');
   await profile(p, 'time-ghost');
+  assert.deepEqual(
+    await p.evaluate(() => driveTest.environment.ghost.root.scale.toArray()),
+    [0.28, 0.28, 0.28]
+  );
   await p.click('#pause');
   await p.locator('#dialog .action').nth(3).click();
   await p.click('#setup');
-  while (!/关闭/.test(await p.locator('[data-option=ghost]').innerText())) await p.click('[data-option=ghost]');
+  while (!/关闭/.test(await p.locator('[data-option=ghost]').innerText()))
+    await p.click('[data-option=ghost]');
   await p.click('#dialog .primary');
   await p.click('#start');
   await advance(p, 5);
@@ -344,13 +441,14 @@ try {
     deviceScaleFactor: 1,
   });
   await snapshot(phone, 'phone');
+  await checkHomeAtlas(phone, snapshot, true);
   assert.equal(await phone.locator('#home nav button').count(), 4);
   assert.equal((await inspect(phone)).state, 'home');
   await phone.locator('#drivers button').nth(2).tap();
   await phone.evaluate(() => driveTest.manual());
   await phone.locator('#start').tap();
   await advance(phone, 3);
-  await phone.evaluate(() => driveTest.preview(300, 0, 'main', 31));
+  await phone.evaluate(() => driveTest.preview(driveTest.environment.course.station(300), 0, 'main', 31));
   const cdp = await phone.context().newCDPSession(phone);
   async function point(key, id) {
     const b = await phone.locator('[data-input="' + key + '"]').boundingBox();
@@ -396,7 +494,7 @@ try {
   await touch('touchEnd');
   assert.equal((await inspect(phone)).v, 0);
   await phone.evaluate(() => {
-    driveTest.preview(300, 0, 'main', 31);
+    driveTest.preview(driveTest.environment.course.station(300), 0, 'main', 31);
     driveTest.pump(2);
   });
   await touch('touchStart', left, drift);

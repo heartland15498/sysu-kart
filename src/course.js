@@ -1,5 +1,6 @@
+import { alignCircuit } from './circuit-line.js';
 import { junctions } from './junctions.js';
-import { layout } from './config.js';
+import { layout, kartSize } from './config.js';
 
 export const limit = (val, low, high) => Math.max(low, Math.min(val, high));
 export const mod = (x, period) => ((x % period) + period) % period;
@@ -17,16 +18,8 @@ export function randomSource(seed) {
 // Keep the original fillets. Interpolate by arc length, including across the finish line.
 // x is east, z is south. Positive side offsets are always on the driver's right.
 export function makeCourse(data, index) {
-  const source = data.courses[index],
-    shape = source.centerline;
-  const distances = [0];
-  for (let i = 1; i < shape.length; i++) {
-    const [x, z] = shape[i],
-      [px, pz] = shape[i - 1];
-    distances.push(distances.at(-1) + Math.hypot(x - px, z - pz));
-  }
-  const length = distances.at(-1);
-  if (Math.abs(length - source.lengthM) > 0.1) throw Error('里程与地图数据不一致');
+  const source = data.courses[index];
+  const { shape, station, surveyLength, distances, length } = alignCircuit(source.survey ?? source, index);
   const count = Math.ceil(length * 2);
   const xs = new Float64Array(count),
     zs = new Float64Array(count);
@@ -78,18 +71,21 @@ export function makeCourse(data, index) {
     return spec.sectors[i][1];
   };
 
-  const routes = network(data, index, sample, length);
-  const spec = layout(index, shift, routes.lip);
+  const routes = network(data, index, sample, length, station);
+  const spec = layout(index, shift, routes.lip, station);
   return {
     ...spec,
     index,
     length,
+    station,
+    surveyLength,
     half: source.widthM / 2,
     sample,
     curve,
     sector,
     shape,
     raceScale: 0.72,
+    kartScale: kartSize.scale,
     road: sample,
     shift,
     ...routes,
@@ -155,7 +151,7 @@ function openLine(line) {
     },
   };
 }
-function network(data, index, sample, length) {
+function network(data, index, sample, length, station) {
   const branches = data.branches,
     segments = { main: { id: 'main', length, at: sample } },
     forks = [];
@@ -165,16 +161,21 @@ function network(data, index, sample, length) {
     if (id !== 'lower') forks.push(seg);
     return seg;
   }
-  add('A', 366, 450, 1, '林荫小径', bezier(branches.A));
+  add('A', station(366), station(450), 1, '林荫小径', bezier(branches.A));
   let lip, anchor, approach;
-  if (!index) add('B', 947, 1088, -1, '穿草内线', bezier(branches.B));
+  if (!index) add('B', station(947), station(1088), -1, '穿草内线', bezier(branches.B));
   else {
     const { radius: r, axis, offset, straight, span } = branches.lake;
-    const origin = sample(1050, offset),
+    const lakeStart = station(1058),
+      lakeEnd = station(1220);
+    const origin = sample(lakeStart - 8, offset),
       y = origin.yaw;
-    const arc = (a) => [origin.x + r * (Math.cos(y) - Math.cos(a)), origin.z + r * (Math.sin(a) - Math.sin(y))];
+    const arc = (a) => [
+      origin.x + r * (Math.cos(y) - Math.cos(a)),
+      origin.z + r * (Math.sin(a) - Math.sin(y)),
+    ];
     approach = (m) => {
-      const a = y + Math.asin(limit((m - 1050) / r, 0, 0.5));
+      const a = y + Math.asin(limit((m - (lakeStart - 8)) / r, 0, 0.5));
       const [x, z] = arc(a);
       return { yaw: a, x, z };
     };
@@ -186,21 +187,21 @@ function network(data, index, sample, length) {
     lip = openLine(line).length + straight;
     anchor = lip + span;
     const a = along(straight + span),
-      end = sample(1220),
+      end = sample(lakeEnd),
       b = [end.x, end.z],
       exit = (k) => [end.x - end.tx * k, end.z - end.tz * k];
     line.push(along(straight), a);
     add(
       'lake',
-      1058,
-      1220,
+      lakeStart,
+      lakeEnd,
       -1,
       '东湖飞跃',
       line.concat(bezier([a, along(straight + span + 12), exit(13), b]).slice(1)),
       1.65
     );
-    add('lower', 1058, 1220, -1, '下层浮桥', line.concat(bezier(branches.lake.shore).slice(1)));
-    add('bamboo', 1063, 1200, -1, '竹林线', bezier(branches.bamboo), 0.15);
+    add('lower', lakeStart, lakeEnd, -1, '下层浮桥', line.concat(bezier(branches.lake.shore).slice(1)));
+    add('bamboo', station(1063), station(1200), -1, '竹林线', bezier(branches.bamboo), 0.15);
   }
   const lakeSeg = (id) => id === 'lake' || id === 'lower';
   // At a fork the two centre lines share paving. Partition the overlap
@@ -294,7 +295,7 @@ function network(data, index, sample, length) {
     if (p.seg === 'main') {
       const next = segments[choice];
       if (next && p.u <= next.start && u > next.start) return surface(choice, u - next.start, d);
-      if (choice === 'lake' && u >= 1050 && u <= 1058) {
+      if (choice === 'lake' && next && u >= next.start - 8 && u <= next.start) {
         const a = approach(u);
         return { ...surface('main', u), ...a, x: a.x - Math.cos(a.yaw) * d, z: a.z + Math.sin(a.yaw) * d };
       }
@@ -314,7 +315,8 @@ function network(data, index, sample, length) {
   function gap(a, b) {
     a = channel(a);
     b = channel(b);
-    if (a.seg === b.seg) return a.seg === 'main' ? mod(b.u - a.u + length / 2, length) - length / 2 : b.u - a.u;
+    if (a.seg === b.seg)
+      return a.seg === 'main' ? mod(b.u - a.u + length / 2, length) - length / 2 : b.u - a.u;
     if (lakeSeg(a.seg) && lakeSeg(b.seg) && Math.min(a.u, b.u) < lip) return b.u - a.u;
     if (a.seg !== 'main' && b.seg !== 'main') return Infinity;
     if (a.seg === 'main') {

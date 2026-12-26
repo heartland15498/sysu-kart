@@ -62,24 +62,25 @@ test('五档、排除、末排、首排与种子', () => {
 });
 test('六车各取一件，满格与逆行不补领，先用再拿', () => {
   const r = scene();
+  const [first, west, hall] = r.course.boxes;
   for (const p of r.grid) {
-    position(r, p, 52.1, 0);
-    pickup(r, p, { s: 51 });
+    position(r, p, first.u + 0.1, 0);
+    pickup(r, p, { s: first.u - 1 });
     assert.equal(p.slots.length, 1);
-    pickup(r, p, { s: 51 });
+    pickup(r, p, { s: first.u - 1 });
     assert.equal(p.slots.length, 1);
     give(p, 'fish');
-    position(r, p, 274.1);
-    pickup(r, p, { s: 273 });
+    position(r, p, west.u + 0.1);
+    pickup(r, p, { s: west.u - 1 });
     p.slots.shift();
-    pickup(r, p, { s: 273 });
+    pickup(r, p, { s: west.u - 1 });
     assert.equal(p.slots.length, 1);
   }
   const p = r.player;
   p.slots = [];
   give(p, 'shield');
   give(p, 'book');
-  position(r, p, 532.95);
+  position(r, p, hall.u - 0.05);
   r.step({ use: true });
   assert.equal(p.slots.length, 2);
   assert.equal(p.slots[0].kind, 'book');
@@ -337,26 +338,27 @@ test('空中补汽水、铃声、飞机与挡击不重置垂直运动，落地�
     assert.ok(!a.air && !a.rescue);
   }
 });
-test('982米箱排落水救援后可选主路，库存和已用设施保留', () => {
+test('东湖弯道箱排落水救援后可选主路，库存和已用设施保留', () => {
   const r = scene(1),
     [p] = r.grid;
   for (const q of r.grid.slice(1)) q.finish = 1;
-  position(r, p, 981.9);
+  position(r, p, r.course.boxes.find((q) => q.id === 'lake').u - 0.1);
   r.step({ gas: true });
   assert.equal(p.slots.length, 1);
   const prior = structuredClone(p.slots);
-  position(r, p, 1053.95);
+  const rescue = r.course.segments.lake.start - 4;
+  position(r, p, rescue - 0.05);
   r.step({ gas: true });
   position(r, p, r.course.lip - 0.01, 0, 30, 'lake');
   p.moveYaw += 0.3;
   for (let i = 0; i < 145 && !p.rescue; i++) r.step({ gas: true, drift: !!p.air });
   assert.equal(p.rescue, 144);
-  assert.equal(p.s, 1054);
+  assert.equal(p.s, rescue);
   assert.deepEqual(p.slots, prior);
   assert.ok(p.used.has('0:timber'));
   for (let n = 0; n < 360; n++) r.step({ gas: true });
   assert.equal(p.seg, 'main');
-  assert.ok(p.s > 1063);
+  assert.ok(p.s > r.course.segments.bamboo.start);
   assert.deepEqual(p.slots, prior);
   assert.equal(p.stats.picked, 1);
 });

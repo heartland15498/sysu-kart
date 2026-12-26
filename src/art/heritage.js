@@ -1,30 +1,12 @@
 import * as T from 'three';
-import { group, block, egg, drum, mesh, beam, panel, canvasMap, TAU, paint, polygon } from './primitives.js';
+import { group, block, egg, drum, mesh, beam, panel, canvasMap, TAU, paint } from './primitives.js';
+import { pane } from './glazing.js';
+import { timberEntry, entryLamp } from './facade-entry.js';
 import { inkSign } from './axis.js';
-
-// Old red-brick teaching halls along the axis. The keys select ground footprints
-// in the bundled, ordered map snapshot. Their approximate centres are checked in tests.
-export const anchors = {
-  115: [-181, 99],
-  121: [-202, 182],
-  150: [16, -275],
-  151: [112, -257],
-  154: [99, -185],
-  155: [-5, -176],
-  161: [-30, -89],
-  162: [79, -71],
-  163: [-119, -17],
-  164: [-46, -3],
-  166: [-93, 53],
-  167: [-145, 71],
-  169: [40, 132],
-  170: [-161, 144],
-  171: [104, 149],
-  176: [-119, 244],
-  225: [128, 34],
-  280: [509, 92],
-  287: [524, 233],
-};
+import { site } from './sites.js';
+import { academicBuildings } from './academic.js';
+import { sites, axisYaw, onAxis, museumPlan } from '../campus-plan.js';
+export { anchors } from '../campus-plan.js';
 
 const cream = 0xd7c7a6,
   step = 0xb7afa2,
@@ -78,9 +60,15 @@ function arcade(g, x, z, w, y, h, col = terra) {
   }
   block(p, 0x243836, 0, h * 0.5, -0.12, w * 0.8, h * 0.947, 0.14);
   for (let i = -2; i <= 2; i++) {
-    block(p, 0x596c6e, i * w * 0.152, h * 0.51, -0.017, w * 0.125, h * 0.842, 0.061);
+    block(p, pane(0x596c6e), i * w * 0.152, h * 0.51, -0.017, w * 0.125, h * 0.842, 0.061);
     if (i !== 0)
-      beam(p, 0x524b3e, [0, h, -0.074], [Math.sin(i * 0.571) * rx, h + Math.cos(i * 0.571) * rx, -0.077], 0.043);
+      beam(
+        p,
+        0x524b3e,
+        [0, h, -0.074],
+        [Math.sin(i * 0.571) * rx, h + Math.cos(i * 0.571) * rx, -0.077],
+        0.043
+      );
   }
   block(p, 0x392d24, 0, h * 0.694, 0.043, w * 0.84, 0.104, 0.116);
   block(p, 0x442b23, 0, h, 0.029, w + 0.09, 0.136, 0.205);
@@ -118,7 +106,8 @@ function redHall(root, kit, x, z, w, d, h, yaw, floors = 3, variant = 0) {
         );
       }
       block(face, 0xd6b990, u, h - 0.159, d * 0.5 + 0.276, 0.178, 0.652, 0.761);
-      if (i > 0 && variant === 0) block(face, terra, u - wid * 0.5, h * 0.52, d * 0.5, 0.295, h - 0.68, 0.382);
+      if (i > 0 && variant === 0)
+        block(face, terra, u - wid * 0.5, h * 0.52, d * 0.5, 0.295, h - 0.68, 0.382);
     }
     const wing = group(face, w / 2, 0, 0, Math.PI / 2);
     const sideN = Math.max(2, Math.floor(d / 4.45));
@@ -137,8 +126,7 @@ function redHall(root, kit, x, z, w, d, h, yaw, floors = 3, variant = 0) {
         );
   }
   roof(g, w + 1.86, d + 1.98, Math.min(4.12, d * 0.221), h + 0.47, variant === 2 ? 0x5f6a52 : slate, 0.849);
-  block(g, 0x432f22, 0, 2.72, d * 0.5 + 0.24, 2.413, 3.14, 0.155);
-  for (const e of [-1, 1]) block(g, 0x594235, e * 0.543, 2.723, d * 0.5 + 0.317, 1.014, 2.78, 0.07);
+  timberEntry(g, 0, 1.163, d * 0.5 + 0.246, 2.413, 3.008);
   if (variant === 1) {
     block(g, 0x613f2e, 0, 5.06, d * 0.5 + 1.28, 6.12, 0.166, 2.78);
     for (const e of [-1, 1]) drum(g, red, e * 2.37, 3.09, d * 0.5 + 2.23, 0.137, 4.03);
@@ -147,29 +135,34 @@ function redHall(root, kit, x, z, w, d, h, yaw, floors = 3, variant = 0) {
 }
 
 function tenFriends(root, kit) {
-  const g = redHall(root, kit, -45.59, -3.16, 54.6, 18.7, 13.6, -0.196, 3, 2);
-  const porch = group(g, 0, 0, 9.41);
-  block(porch, 0x7f6244, 0, 5.03, 1.11, 55.3, 0.221, 2.77);
-  block(porch, slate, 0, 5.598, 1.11, 55.45, 0.275, 3.03).rotation.x = 0.316;
-  for (let x = -25.77; x <= 26; x += 4.32) {
+  // No. 537 faces north into the garden, one building west of No. 536.
+  const [x, z] = sites.十友堂;
+  const g = redHall(root, kit, x, z, 48.3, 17.6, 12.64, Math.PI - 0.216, 3, 2);
+  g.name = '十友堂';
+  const porch = group(g, 0, 0, 8.82);
+  block(porch, 0x7f6244, 0, 5.03, 1.11, 48.73, 0.221, 2.77);
+  block(porch, slate, 0, 5.598, 1.11, 49, 0.275, 3.03).rotation.x = 0.316;
+  for (let x = -23.15; x < 23.2; x += 4.21) {
     block(porch, 0xae714e, x, 2.734, 1.771, 0.412, 4.647, 0.474);
     block(porch, cream, x, 1.16, 1.771, 0.53, 0.842, 0.612);
     block(porch, 0x765038, x, 4.673, 1.778, 0.621, 0.422, 0.621);
   }
-  for (const x of [-17.5, -6.3, 6.3, 17.5]) {
-    const top = group(g, x, 0, 4.513);
+  for (const x of [-11, 0, 11]) {
+    const top = group(g, x, -1.17, 4.24);
     block(top, red, 0, 16.064, 0, 3.17, 2.1, 2.08);
     block(top, glass, 0, 16.285, 1.066, 2.336, 0.807, 0.123);
     for (let j = 0; j < 4; j++) block(top, 0x946754, 0, 16.042 + j * 0.176, 1.145, 2.44, 0.052, 0.057);
     for (const side of [-1, 1])
       block(top, slate, side * 0.942, 17.147, 0, 2.261, 0.227, 2.912).rotation.z = -side * 0.39;
   }
+  block(porch, 0xbeb49e, 0, 1.012, 0.963, 48.73, 0.224, 2.172);
+  block(porch, cream, 0, 1.151, 1.912, 48.73, 0.126, 0.298);
   panel(porch, inkSign('十 友 堂'), 0, 4.38, 2.172, 2.53, 0.67);
   stairs(porch, 4.28, 0.55, 1.14, 5);
 }
 
 function grantHall(root, kit) {
-  const g = group(root, 128.065, 0, 33.88, -0.211);
+  const g = site(root, '格兰堂', -0.211);
   const { roof, mat, windowUnit } = kit;
   block(g, mat, 0, 7.94, -1.782, 36.45, 15.914, 13.24);
   block(g, 0x978672, 0, 1.462, -0.025, 36.89, 2.98, 16.185);
@@ -206,24 +199,70 @@ function grantHall(root, kit) {
 }
 
 function cottages(root, kit) {
-  const black = group(root, 103.94, 0, 149.04, -0.161);
-  block(black, kit.mat, 0, 4.71, 0, 20.37, 9.5, 11.1);
-  kit.roof(black, 21.706, 12.96, 3.44, 9.46, slate, 0.873);
-  const tower = group(black, 9, 0, 5);
-  drum(tower, 0x996e55, 0, 5.382, 0, 2.866, 10.865, 8);
-  drum(tower, slate, 0, 11.828, 0, 0.377, 2.47, 8, 3.663);
-  for (let i = -3; i <= 3; i++) kit.windowUnit(black, i * 2.509, 4.533, 5.567, 1.6, 3.67, true, 0, glass);
-  for (let j = 0; j < 6; j++) {
-    const side = group(tower, 0, 0, 0, (j * Math.PI) / 4);
-    block(side, glass, 0, 8.278, 2.698, 1.459, 1.581, 0.103);
+  const black = site(root, '黑石屋', -0.161);
+  block(black, kit.mat, 0, 4.34, 0, 20.37, 8.69, 10.98);
+  block(black, 0xa3927b, 0, 0.63, 0, 20.67, 1.32, 11.28);
+  kit.roof(black, 22.4, 12.76, 2.98, 8.84, slate, 0.873);
+  const tower = group(black, 8.6, 0, 5.1);
+  drum(tower, kit.mat, 0, 5.5, 0, 2.86, 11.02, 8);
+  drum(tower, 0xa08e76, 0, 0.58, 0, 2.98, 1.22, 8);
+  drum(tower, slate, 0, 12.02, 0, 0.377, 2.47, 8, 3.76);
+  for (let j = 0; j < 5; j++) drum(tower, slate, 0, 13.33 + 0.19 * j, 0, 0.36 - j * 0.055, 0.2, 8);
+  for (let j = 0; j < 8; j++) {
+    const side = group(tower, 0, 0, 0, ((j + 0.5) * Math.PI) / 4);
+    for (const y of [3.6, 7.35]) kit.windowUnit(side, 0, y, 2.66, 1.24, 1.52);
+    block(side, 0x796048, 0, 5.71, 2.65, 2.25, 0.17, 0.22);
   }
-  const hall = group(root, -118.3, 0, 242.4, -0.205);
+  for (const e of [-1, 1]) {
+    const front = group(black, 0, 0, 0, e > 0 ? 0 : Math.PI);
+    for (let j = -2; j <= 2; j++) {
+      if (j === 2 && e > 0) continue;
+      kit.windowUnit(front, 3.48 * j, 3.98, 5.53, j === 0 ? 2.68 : 1.7, 4.82, true, 0, glass);
+    }
+    for (const y of [3.1, 6.54])
+      for (let j = -1; j <= 1; j++) kit.windowUnit(front, 10.21, y, 3.1 * j, 1.5, 2.17, false, Math.PI / 2);
+  }
+  stairs(black, 3.3, 5.51, 1.33);
+  // Taller west entrance with an arched transom and a red canopy.
+  const side = group(black, -7.62, 0, -0.92, -Math.PI / 2);
+  block(side, kit.mat, 0, 5.6, 0, 7.9, 11.28, 6.38);
+  kit.roof(side, 9.95, 8.54, 2.02, 11.49, slate, 0.97);
+  for (let j = -1; j <= 1; j++)
+    for (const y of [6.88, 9.84]) kit.windowUnit(side, j * 2.46, y, 3.22, 1.51, 1.67);
+  kit.windowUnit(side, 0, 2.85, 3.31, 2.34, 3.56, true, 0, 0x203139);
+  timberEntry(side, 0, 1.213, 3.56, 2.325, 3.127);
+  entryLamp(side, 1.734, 3.406, 3.224);
+  block(side, 0xb55e3e, 0, 5.76, 4.02, 4.53, 0.23, 1.94);
+  block(side, 0x8b3f2d, 0, 5.672, 5.01, 4.627, 0.207, 0.153);
+  for (const e of [-1, 1]) block(side, 0xa66141, e * 1.76, 5.44, 3.91, 0.33, 0.56, 1.42);
+  stairs(side, 3.42, 3.33, 1.21, 6);
+  panel(side, inkSign('黑石屋', '#6e422b', '#e2c990', true), -2.06, 2.99, 3.28, 0.58, 1.61);
+  // No. 309 is south of the library, across Lingnan Road. Keep the
+  // white walk along its northern façade separate from the black house.
+  const home = site(root, '陈寅恪故居', Math.PI - 0.209);
+  block(home, kit.mat, 0, 4.04, 0, 24.35, 8.25, 11.91);
+  kit.roof(home, 26.06, 13.86, 3.24, 8.42, 0x536c57, 0.89);
+  for (const e of [-1, 1]) {
+    const face = group(home, 0, 0, 0, e > 0 ? 0 : Math.PI);
+    for (let j = -3; j <= 3; j++) {
+      const u = j * 3.38;
+      kit.windowUnit(face, u, 6.13, 5.97, 1.46, 2.34);
+      kit.windowUnit(face, u, j ? 2.62 : 1.86, 5.97, 1.55, j ? 2.32 : 3.25, true);
+      if (j === 0) continue;
+      for (const d of [-1, 1]) block(face, 0x355343, u + d * 1.09, 6.16, 6.1, 0.58, 2.33, 0.16);
+    }
+    block(face, cream, 0, 4.21, 6.68, 24.93, 0.28, 2.04);
+    for (let j = -3.5; j <= 3.5; j++) block(face, terra, j * 3.36, 2.09, 7.39, 0.41, 4.24, 0.41);
+  }
+  block(home, 0xe9e1cc, 0, -0.025, 12.77, 36, 0.049, 1.52);
+  panel(home, inkSign('陈寅恪故居', '#52301f', '#ffebc9', true), -1.64, 2.1, 7.62, 0.39, 1.37);
+  const hall = site(root, '梁銶琚堂', -0.205);
   block(hall, 0xc6a17c, 0, 7.95, 0, 59, 15.94, 35.867);
   for (const side of [-1, 1]) {
     const porch = group(hall, 0, 0, 0, side > 0 ? Math.PI : 0);
     block(porch, 0xba784f, 0, 7.434, 18.16, 44, 14.29, 1.22);
     for (const y of [6.348, 11.357]) {
-      block(porch, 0x517380, 0, y, 18.921, 42.1, 3.329, 0.179);
+      block(porch, pane(0x517380), 0, y, 18.921, 42.1, 3.329, 0.179);
       block(porch, 0xe8dabf, 0, y + 1.793, 18.984, 43.42, 0.364, 0.34);
       for (let j = -14; j <= 14; j++) block(porch, 0xe7dbc1, j * 1.446, y, 19.05, 0.108, 3.388, 0.114);
     }
@@ -235,33 +274,42 @@ function cottages(root, kit) {
 }
 
 function westMuseum(root, kit) {
-  const g = group(root, -198, 0, -78.05, Math.PI / 2 - 0.198);
-  block(g, kit.mat, 0, 9.1, -11.12, 145, 18.2, 34.93);
-  block(g, 0xb6aa92, 0, 2, 0, 151, 4.06, 13);
-  block(g, 0x944b31, 0, 16.53, 5.93, 112, 2.03, 1.23);
-  for (let i = -4; i <= 4; i++) {
-    arcade(g, i * 4.93, 6.4, 3.96, 0.37, 4.461);
-    kit.windowUnit(g, i * 4.93, 11.8, 6.516, 2.75, 4.568, true);
-  }
-  for (const e of [-1, 1]) {
-    const side = group(g, 49 * e, 0, 19.136);
-    block(side, kit.mat, 0, 6.586, 0, 39.15, 13.229, 42.362);
-    for (let i = 0; i < 2; i++) {
-      const face = group(side, 0, 0, 0, i === 0 ? 0 : (-e * Math.PI) / 2);
-      for (let j = -3; j <= 3; j++) {
-        arcade(face, j * 5.14, i === 0 ? 21.475 : 20.015, 3.814, 0.189, 3.556);
-        kit.windowUnit(face, j * 5.14, 9.21, i === 0 ? 21.475 : 20.015, 2.72, 4.216, false);
+  // A closed courtyard, with the long arcade on the east. The old
+  // octagonal pavilion stands outside the museum, in a small forecourt.
+  for (const [u, v, w, d] of museumPlan) {
+    const [x, z] = onAxis(u, v);
+    const wing = group(root, x, 0, z, axisYaw);
+    const h = v ? 14 : 16;
+    block(wing, kit.mat, 0, h / 2, 0, w, h, d);
+    block(wing, 0x8c8278, 0, 0.52, 0, w + 0.35, 1.09, d + 0.35);
+    block(wing, 0x8a9796, 0, h, 0, w, 0.36, d);
+    for (const e of [-1, 1]) {
+      block(wing, cream, 0, h - 2.1, (e * d) / 2, w + 0.91, 0.26, 1.1);
+      block(wing, slate, 0, h + 0.52, e * d * 0.5, w + 1.11, 0.34, 1.57);
+      block(wing, slate, e * w * 0.5, h + 0.52, 0, 1.57, 0.34, d + 1.11);
+      if (v) {
+        const side = group(wing, 0, 0, (e * d) / 2, e > 0 ? 0 : Math.PI);
+        for (let j = -6; j <= 6; j++) {
+          block(side, glass, 5.13 * j, 8.4, 0.06, 3.12, 4.62, 0.194);
+          block(side, cream, 5.13 * j, 6.11, 0.18, 3.36, 0.18, 0.33);
+        }
       }
-      block(face, cream, 0, 6.128, 21.344, 39.43, 0.255, 0.471);
     }
-    kit.roof(side, 42.59, 45.217, 4.22, 13.572, 0x2d6252, 0.626);
+    if (u === -238) continue;
+    const face = group(wing, w / 2, 0, 0, Math.PI / 2);
+    for (let i = -Math.floor(d / 10); i <= Math.floor(d / 10); i++) {
+      if (v === 0 && Math.abs(i) <= 1) continue;
+      arcade(face, i * 4.68, 0.32, 3.64, 0.28, 3.31);
+      kit.windowUnit(face, i * 4.68, 9.22, 0.1, 2.63, 3.82, true);
+    }
   }
-  kit.roof(g, 148, 39.617, 4.776, 18.55, 0x335f52, 0.73);
-  block(g, kit.mat, 0, 10.366, 0.22, 29, 20.74, 21);
-  kit.roof(group(g, 0, 0, 6), 33.873, 24.41, 4.012, 20.931, slate, 0.84);
-  arcade(g, 0, 11.605, 9.088, 1, 7.648);
-  panel(g, inkSign('中山大学博物馆', '#3b271a', '#ecc771'), 0, 15.46, 11.748, 11.7, 1.779);
-  const plaza = group(g, 0, 0, 50.6);
+  const g = site(root, '博物馆', Math.PI / 2 + axisYaw);
+  block(g, kit.mat, 0, 9.82, 2.5, 20.3, 19.68, 18.3);
+  block(g, cream, 0, 15.47, 11.8, 20.7, 0.35, 0.5);
+  kit.roof(group(g, 0, 0, 2.5), 22.23, 20.14, 3.12, 19.92, slate, 0.85);
+  arcade(g, 0, 11.975, 9.088, 0.23, 7.648);
+  panel(g, inkSign('中山大学博物馆', '#3b271a', '#ecc771'), 0, 14.46, 12.15, 10.72, 1.489);
+  const plaza = site(root, '八角亭', Math.PI / 2 + axisYaw);
   const tile = canvasMap(
     512,
     512,
@@ -276,13 +324,13 @@ function westMuseum(root, kit) {
     },
     true
   );
-  tile.repeat.set(6, 8);
-  const paving = mesh(plaza, new T.PlaneGeometry(53, 76), paint(tile), 0, 0.012, 0);
+  tile.repeat.set(6, 3);
+  const paving = mesh(plaza, new T.PlaneGeometry(50, 22), paint(tile), 0, 0.012, 0);
   paving.rotation.x = -Math.PI / 2;
   paving.receiveShadow = true;
   for (const e of [-1, 1]) {
-    for (let i = 0; i < 5; i++) {
-      const flower = group(plaza, e * 19.08, 0, -5.2 + i * 7.77);
+    for (let i = 0; i < 2; i++) {
+      const flower = group(plaza, e * 19.08, 0, -4.3 + i * 8.6);
       block(flower, step, 0, 0.225, 0, 5.11, 0.476, 6.26);
       block(flower, 0x587d3c, 0, 0.6, 0, 4.72, 0.302, 5.873);
       for (let j = 0; j < 8; j++) {
@@ -291,17 +339,15 @@ function westMuseum(root, kit) {
         egg(flower, 0x6f9a35, x, 0.758, z, 0.736, 0.435, 0.735, 8);
       }
     }
-    for (const offset of [-18, 0, 18]) {
+    for (const offset of [-8, 8]) {
       const lamp = group(plaza, e * 15.33, 0, offset);
       drum(lamp, 0x514f45, 0, 2.08, 0, 0.069, 4.18, 8);
       block(lamp, 0x514d44, 0, 4.11, 0, 1.231, 0.278, 0.343);
       block(lamp, 0xfce9c9, 0, 4.063, 0, 1.26, 0.133, 0.364);
     }
   }
-  const octagon = group(plaza, 0, 0, -1.117);
-  block(plaza, 0xbbb9b0, 0, 0.036, 34.21, 10, 0.043, 11);
-  for (let i = -7; i <= 7; i++)
-    for (const e of [-1, 1]) block(plaza, 0xb8b3a1, i * 3.54, 0.033, e * 15.9, 0.054, 0.048, 30);
+  const octagon = group(plaza);
+  for (let i = -7; i <= 7; i++) block(plaza, 0xb8b3a1, i * 3.54, 0.033, 0, 0.054, 0.048, 22);
   for (let i = 0; i < 3; i++)
     block(octagon, 0xc0b7a7, 0, 0.081 + i * 0.177, 0, 12.9 - 0.58 * i, 0.162, 12.9 - 0.58 * i);
   octagon.position.y = 0.102;
@@ -320,13 +366,19 @@ function westMuseum(root, kit) {
 }
 
 function library(root, kit) {
-  const g = group(root, 159.7, 0, -53.1, -0.224);
-  // A stepped courtyard and green tiled wings replace the generic glass slabs.
+  const g = site(root, '图书馆', -0.224);
+  // The south range wraps a tree-filled open court. The narrower north
+  // section steps back toward the separate Chen Jiageng Hall.
   for (const [x, z, w, d, h] of [
-    [20, -24, 30, 94, 23],
-    [0, 33, 73, 28, 18],
-    [-16, -50, 42, 31, 22],
-    [-24, -8, 35, 24, 21],
+    [17, -36, 18, 59, 24.1],
+    [1, -58, 43, 29, 21.9],
+    [19, -5, 46, 25, 22.8],
+    [-12, 7, 37, 21, 20.8],
+    [0, 12, 55, 14, 19.9],
+    [34, 22, 15.4, 59, 19.3],
+    [-17.7, 31, 13.8, 34, 17.8],
+    [5, 48, 65, 14.8, 17.9],
+    [-19, 49, 24, 29, 18.7],
   ]) {
     const wing = group(g, x, 0, z);
     const wall = w < d ? group(wing, 0, 0, 0, Math.PI / 2) : wing;
@@ -335,7 +387,7 @@ function library(root, kit) {
     block(wall, kit.mat, 0, h / 2, 0, a, h, b);
     for (let level = 0; level < 4; level++) {
       const y = (level * (h - 2.2)) / 4 + 3;
-      block(wall, 0x355764, 0, y, 0, a + 0.26, 2.522, b + 0.288);
+      block(wall, pane(0x355764), 0, y, 0, a + 0.26, 2.522, b + 0.288);
       block(wall, cream, 0, y - 1.25, 0, a + 0.37, 0.18, b + 0.368);
     }
     for (const e of [-1, 1]) {
@@ -346,7 +398,16 @@ function library(root, kit) {
     }
     kit.roof(wall, a + 3.25, b + 3.48, 4.48, h + 0.28, 0x316e5c, 0.91);
   }
-  const port = group(g, -32, 0, -7, -Math.PI / 2);
+  const turret = group(g, -7.7, 0, -13.2);
+  drum(turret, kit.mat, 0, 12.64, 0, 4.84, 25.3, 12);
+  for (let j = 0; j < 12; j++) {
+    const bay = group(turret, 0, 0, 0, (j * TAU) / 12);
+    block(bay, 0x355764, 0, 23.1, 4.71, 1.88, 2.42, 0.13);
+    block(bay, cream, 1.15, 23.2, 4.75, 0.2, 3.11, 0.23);
+  }
+  for (const y of [19, 21.5, 25.1]) drum(turret, cream, 0, y, 0, 5.04, 0.26, 12);
+  drum(turret, 0x315f52, 0, 26.53, 0, 0.49, 2.71, 8, 5.78);
+  const port = group(g, -20.75, 0, 6.5, -Math.PI / 2);
   stairs(port, 18.12, 10.85, 2.824, 14);
   block(port, 0x3b5556, 0, 6.177, 10.228, 17.41, 7, 1.027);
   for (let i = -3; i <= 3; i++) block(port, cream, i * 2.68, 6.312, 10.893, 0.538, 7.313, 0.491);
@@ -356,6 +417,24 @@ function library(root, kit) {
 
 export function heritage(root, kit) {
   tenFriends(root, kit);
+  const [x, z] = sites.化学南楼;
+  const chemistry = redHall(root, kit, x, z, 54.3, 19.1, 15.2, Math.PI + axisYaw, 3, 2);
+  chemistry.name = '化学南楼';
+  // Shallow projecting centre bay. The row of dormers belongs to No. 537.
+  block(chemistry, kit.mat, 0, 7.58, 9.86, 10.8, 15.2, 1.13);
+  for (let i = -1; i <= 1; i++) {
+    kit.windowUnit(chemistry, i * 3.18, 3.17, 10.47, 2.32, 3.6, true);
+    for (const y of [8.16, 12.53]) kit.windowUnit(chemistry, i * 3.18, y, 10.47, 2.24, 2.91);
+  }
+  block(chemistry, cream, 0, 5.98, 10.5, 11.47, 0.26, 1.31);
+  timberEntry(chemistry, 0, 1.309, 10.813, 2.27, 3.46);
+  for (const side of [-1, 1]) {
+    block(chemistry, 0xc58a62, side * 5.02, 3.57, 10.566, 0.42, 4.75, 0.551);
+    entryLamp(chemistry, side * 1.587, 3.275, 10.713);
+  }
+  panel(chemistry, inkSign('536', '#674235', '#f3db98'), 0, 5.46, 10.94, 2.31, 0.74);
+  stairs(chemistry, 9.9, 10.34);
+  academicBuildings(root, kit);
   yongfang(root, kit);
   grantHall(root, kit);
   cottages(root, kit);
@@ -363,16 +442,11 @@ export function heritage(root, kit) {
   library(root, kit);
   for (const [x, z, w, d, h, yaw, n, style] of [
     [-201, 182, 48.72, 33, 18, -0.2, 4, 1],
-    [16, -275, 47.2, 20.62, 14.11, -0.199, 3, 1],
-    [112, -257, 36.5, 13.81, 12.29, -0.21, 3, 2],
     [99, -185, 31, 17.5, 13.89, -0.2, 3, 1],
-    [-5, -176, 42, 15.27, 12.93, -0.201, 3, 0],
-    [-30, -89, 57.48, 15.22, 13.46, -0.2, 3, 0],
     [79, -71, 49.57, 20.38, 14, -0.201, 3, 2],
-    [-119, -17, 48, 17.24, 12.97, -0.198, 3, 2],
+    [104, 149, 21.8, 9.7, 8.9, -0.168, 2, 1],
     [-93, 53, 40.5, 9.6, 9.7, -0.199, 2, 0],
     [-145, 71, 37.3, 10.35, 9.6, -0.199, 2, 0],
-    [40, 132, 20.4, 8.8, 9.25, -0.193, 2, 1],
     [-161, 144, 34.36, 10.363, 10, -0.201, 2, 2],
   ])
     redHall(root, kit, x, z, w, d, h, yaw, n, style);
@@ -381,7 +455,7 @@ export function heritage(root, kit) {
 // The renovated east lobby has a central arcade between two hipped end towers.
 // The former fan walls and long east staircase were removed during rebuilding.
 function yongfang(root, { mat, roof, windowUnit }) {
-  const g = group(root, -182, 0, 99.05, Math.PI / 2 - 0.203);
+  const g = site(root, '永芳堂', Math.PI / 2 - 0.203);
   block(g, mat, 0, 9.02, -0.586, 30.91, 18.09, 60.22);
   block(g, 0xae9b84, 0, 0.734, 0, 31.2, 1.443, 61.41);
   for (const y of [1.39, 5.365, 9.438, 13.612, 17.794]) block(g, cream, 0, y, 0, 31.41, 0.238, 61.37);
@@ -395,7 +469,8 @@ function yongfang(root, { mat, roof, windowUnit }) {
     }
     const wing = group(front, e * 13.785, 0, -1.41);
     block(wing, mat, 0, 9.263, 0, 6.362, 18.581, 7.005);
-    for (const y of [1.334, 4.453, 8.31, 12.265, 16.21, 18.443]) block(wing, cream, 0, y, 0, 6.58, 0.19, 7.337);
+    for (const y of [1.334, 4.453, 8.31, 12.265, 16.21, 18.443])
+      block(wing, cream, 0, y, 0, 6.58, 0.19, 7.337);
     windowUnit(wing, 0, 3.983, 3.614, 1.818, 4.94, true);
     for (const y of [10.15, 14.034])
       for (const s of [-1, 1]) windowUnit(wing, s * 0.84, y, 3.619, 1.138, 1.871, y > 12);

@@ -1,3 +1,5 @@
+import data from '../data/south.json' with { type: 'json' };
+import { radarTerrain } from './cartography.js';
 import { stuntPrompt } from './junctions.js';
 import { drivers, items } from './config.js';
 import { icon } from './icons.js';
@@ -38,6 +40,7 @@ export function miniMap(canvas, course) {
     return [w / 2 + (vertical ? d : a) * scale, h / 2 + (vertical ? -a : d) * scale];
   }
   const small = w < 400;
+  radarTerrain(g, data, point);
   g.beginPath();
   g.lineCap = g.lineJoin = 'round';
   for (const [x, z] of course.shape) g.lineTo(...point(x, z));

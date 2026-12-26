@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { courses, start, position } from './setup.mjs';
+import { place } from '../src/sim/progress.js';
 import {
   finishRecord,
   getRecord,
@@ -145,18 +146,19 @@ test('低帧与中断、重过分段、开关影子不改变计时', () => {
   assert.deepEqual(runs[0], runs[1]);
   const r = start(),
     p = r.player;
-  position(r, p, 364.9);
+  const before = r.course.splits[0] - 0.1;
+  position(r, p, before);
   r.step({ gas: true });
   assert.equal(p.splits.length, 1);
-  p.u = 364.9;
-  p.s = 364.9;
+  // Move back across the line without resetting the already-cleared gate.
+  place(r.course, p, 'main', before, 0, 30);
   r.step({ gas: true });
   assert.equal(p.splits.length, 1);
   r.interrupt();
   assert.equal(r.practice, '运行中断');
 });
 
-test('south-3 摘要与最快段只读，south-4 初跑不查旧回放，只写当前分组', async () => {
+test('south-3/4 摘要与最快段只读，south-5 初跑不查旧回放，只写当前分组', async () => {
   storage();
   const r = result(1, 1, 'pro', 77),
     c = r.course;
@@ -173,6 +175,9 @@ test('south-3 摘要与最快段只读，south-4 初跑不查旧回放，只写�
   };
   const key = 'sysu-kart.v2.time.south-3.lake.pro.1';
   store.set(key, JSON.stringify(legacy));
+  const prior = 'sysu-kart.v2.time.south-4.lake.pro.1';
+  const original = { ...legacy, time: 71 };
+  store.set(prior, JSON.stringify(original));
   store.set('sysu-kart.v2.cup.south-3.lake', JSON.stringify(legacy));
   store.set('sysu-kart.v1.settings', '{"assist":"pro"}');
   // A valid v0.3.0 header and checksum. Only the rule token differs.
@@ -189,6 +194,9 @@ test('south-3 摘要与最快段只读，south-4 初跑不查旧回放，只写�
   const prev = reads,
     past = history(c, 'time', 'pro', 1);
   assert.equal(past.time, 70);
+  const prevCourse = history(c, 'time', 'pro', 1, 'south-4');
+  assert.equal(prevCourse.time, 71);
+  assert.equal(await loadReplay(r, prevCourse, db), null);
   assert.equal(past.bestSplits[0], 9);
   assert.equal(history(c, 'cup', 'pro', 1).time, 70);
   assert.equal(history(c, 'time', 'casual', 1), null);
@@ -198,10 +206,11 @@ test('south-3 摘要与最快段只读，south-4 初跑不查旧回放，只写�
   assert.equal(reads, prev);
   assert.equal(finishRecord(r, db), 'new');
   assert.ok(await r.saved);
-  assert.equal(recordKey(c, 'time', 'pro', 1), 'v2.time.south-4.lake.pro.1');
+  assert.equal(recordKey(c, 'time', 'pro', 1), 'v2.time.south-5.lake.pro.1');
   assert.equal(getRecord(c, 'time', 'pro', 1).bestSplits[0], 11);
   assert.equal(store.get(key), JSON.stringify(legacy));
   assert.equal(blobs.get('old'), bytes);
-  assert.equal(store.size, 4);
+  assert.equal(store.get(prior), JSON.stringify(original));
+  assert.equal(store.size, 5);
   assert.equal(settingsData({ assist: 'standard' }).assist, 'pro');
 });

@@ -57,9 +57,9 @@ export function reference(c, driver, prefs) {
     ? all.filter(Boolean).sort((a, b) => a.time - b.time)[0]
     : all[['self', 'off'].includes(prefs.ghost) ? driver : +prefs.ghost];
 }
-export function history(c, mode, assist, driver) {
+export function history(c, mode, assist, driver, version = 'south-3') {
   if (assist) {
-    const rec = getRecord(c, mode, assist, driver, 'south-3');
+    const rec = getRecord(c, mode, assist, driver, version);
     if (!rec) return null;
     return {
       time: rec.time,

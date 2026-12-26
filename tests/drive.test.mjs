@@ -61,7 +61,7 @@ test('防撞预判、专业零补舵、限幅', () => {
   ]) {
     const r = start(0, 0, 'time', assist),
       p = r.player;
-    position(r, p, 297);
+    position(r, p, r.course.station(297));
     for (let n = 0; n < 120; n++) {
       r.step({ gas: true, steer: -1, drift: true });
       assert.ok(Math.abs(p.assistSteer) <= max);
@@ -192,12 +192,12 @@ test('D方案与独立草地有效期', () => {
       near(evaluate(p, n).left, simultaneous - (soda ? (17.4 * Math.max(0, n - 6)) / 6 : 0));
     }
 });
-test('草坪西弯 297→354→365→两路，反打、松漂、暂停无误喷', () => {
+test('草坪西弯入弯、加速、冲线与分路，反打、松漂、暂停无误喷', () => {
   for (const take of [0, 1])
     for (const interrupted of [false, true]) {
       const r = start(0, 0, 'time', 'pro'),
         p = r.player;
-      position(r, p, 297, 0, 150 / 3.6);
+      position(r, p, r.course.station(297), 0, 150 / 3.6);
       grant(p, 0, 'sprint');
       for (let i = 1; i <= 215; i++) {
         if (interrupted && i === 122) r.suspend();
@@ -251,7 +251,7 @@ test('三帧率从时间戳重放西弯松漂配对和坡唇轻点', () => {
       return r.events.map((e) => [e.tick, e.kind]);
     };
     const west = start(0, 0, 'time', 'pro');
-    position(west, west.player, 297, 0, 150 / 3.6);
+    position(west, west.player, west.course.station(297), 0, 150 / 3.6);
     grant(west.player, 0, 'sprint');
     const a = run(
       west,
@@ -316,7 +316,7 @@ function straight(id, key, hold, assist = 'standard') {
   const r = start(1, id, 'time', assist),
     p = r.player,
     q = timeline();
-  position(r, p, 1460, 0, 30);
+  position(r, p, r.course.station(1460), 0, 30);
   const yaw = p.moveYaw,
     log = { id, key, hold, assist, touch: 0 };
   q.push(0, 'gas', 'gas');
@@ -332,7 +332,7 @@ function straight(id, key, hold, assist = 'standard') {
   }
   return { ...log, walls: p.walls };
 }
-test('1460 米直道，三车左右按键与松手', () => {
+test('岭南路跳台后的直道，三车左右按键与松手', () => {
   const data = [];
   for (const id of [0, 1, 2])
     for (const hold of [12, 18, 24])
@@ -388,7 +388,7 @@ test('西弯真实方向键，三档帧率逐步核对原始输入、紫漂、�
         clock = simulationClock(),
         r = start(0, 0, 'time', 'pro'),
         p = r.player;
-      position(r, p, 297, 0, 150 / 3.6);
+      position(r, p, r.course.station(297), 0, 150 / 3.6);
       grant(p, 0, 'sprint');
       clock.reset(0);
       const log = [];
@@ -447,7 +447,7 @@ test('三车高速汽水直线，左右连续切换无擦边，回中不残舵',
     const r = start(1, id, 'time', 'standard'),
       p = r.player,
       q = timeline();
-    position(r, p, 1460, 0, 150 / 3.6);
+    position(r, p, r.course.station(1460), 0, 150 / 3.6);
     grant(p, 0, 'sprint');
     q.push(0, 'w', 'gas');
     for (const [i, key] of ['right', 'left', 'left', 'right'].entries()) {

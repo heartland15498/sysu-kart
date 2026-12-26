@@ -1,8 +1,8 @@
 // All distances are in metres. Campus data has its own, independent licence.
 const southSectors = [
   [0, '惺亭'],
-  [62, '十友堂'],
-  [98, '中央草坪'],
+  [53, '化学南楼'],
+  [99, '中山先生像'],
   [156, '林荫小径'],
   [215, '永芳堂'],
   [325, '草坪西弯'],
@@ -13,9 +13,11 @@ const southSectors = [
 const northSectors = [
   [653, '马丁堂'],
   [735, '惺亭'],
-  [818, '北草坪'],
-  [964, '草坪北弯'],
-  [1059, '逸仙路'],
+  [805, '北草坪'],
+  [914, '第一教学楼'],
+  [987, '岭南喷泉'],
+  [1043, '哲生堂'],
+  [1115, '逸仙路'],
   [1206, '惺亭'],
 ];
 export const tracks = [
@@ -24,7 +26,7 @@ export const tracks = [
     laps: 3,
     label: '01',
     title: '怀士堂短环',
-    sectors: [...southSectors, [577, '逸仙路'], ...northSectors],
+    sectors: [...southSectors, [576, '黑石屋'], [622, '中央草坪'], ...northSectors],
     pads: [
       [90, 1.7],
       [354, -1.7],
@@ -41,14 +43,18 @@ export const tracks = [
     title: '园东湖长环',
     sectors: [
       ...southSectors,
-      [575, '康乐路'],
+      [575, '黑石屋'],
+      [636, '康乐路'],
       [782, '英东体育馆'],
-      [895, '英东体育场'],
-      [982, '园东湖'],
-      [1088, '广寒宫'],
+      [872, '英东体育场'],
+      [994, '广寒宫'],
+      [1047, '园东湖'],
       [1148, '园东路'],
-      [1205, '熊德龙活动中心'],
-      [1290, '岭南路'],
+      [1205, '熊德龙学生活动中心'],
+      [1320, '岭南路'],
+      [1377, '篮球场'],
+      [1443, '网球场'],
+      [1522, '岭南路'],
       [1625, '格兰堂'],
       [1728, '马丁堂'],
       ...northSectors.slice(1).map(([s, name]) => [s + 1089.04, name]),
@@ -143,7 +149,16 @@ export const drivers = [
   },
 ];
 
-export const rules = 'south-4';
+export const rules = 'south-5';
+// Keep world metres and the chase cameras independent of the kart model.
+// The complete race model spans 0.596 m across the outer wheel hubs.
+export const kartSize = Object.freeze({
+  scale: 0.28,
+  halfWidth: 0.3,
+  halfLength: 0.345,
+  driftMargin: 0.47,
+  tireRadius: 0.323,
+});
 export const stepTime = 1 / 120,
   catCount = 3,
   cap = 170.4 / 3.6;
@@ -210,9 +225,9 @@ export const items = {
   hop: { title: '猫咪弹跳', icon: 'hop', weights: [10, 8, 7, 7, 5] },
   bus: { title: '穿梭巴士', icon: 'bus', weights: [0, 0, 0, 0, 10] },
 };
-export function layout(index, shift, lip) {
+export function layout(index, shift, lip, station) {
   const t = tracks[index],
-    at = (s) => (s > 1550 ? s + shift : s);
+    at = (s) => station(s > 1550 ? s + shift : s);
   const ids = index
     ? ['lawn', 'west', 'east', 'stadium', 'garden', 'lingnan', 'grant', 'north', 'avenue']
     : ['lawn', 'west', 'hall', 'north', 'avenue'];
@@ -227,7 +242,16 @@ export function layout(index, shift, lip) {
     height: j ? 0.425 : 0,
   }));
   if (index)
-    pads.push({ id: 'timber', kind: 'ramp', seg: 'lake', u: lip - 6, d: 0, width: 5, length: 12, height: 1.5 });
+    pads.push({
+      id: 'timber',
+      kind: 'ramp',
+      seg: 'lake',
+      u: lip - 6,
+      d: 0,
+      width: 5,
+      length: 12,
+      height: 1.5,
+    });
   const rowNames = index
     ? ['start', 'west', 'hall', 'sport', 'lake', 'return', 'grant', 'martin', 'north']
     : ['start', 'west', 'hall', 'martin', 'north'];

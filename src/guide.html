@@ -1,0 +1,144 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#104a40">
+  <title>康乐园环线 · 中大飞车</title>
+  <style>
+    /*ATLAS_CSS*/
+    * { box-sizing: border-box; }
+    :root {
+      --ink: #123e35;
+      --muted: #557067;
+      --line: #ccdbcc;
+      --accent: #b24c2b;
+      font: 15px/1.6 'Microsoft YaHei UI','PingFang SC',sans-serif;
+      color: var(--ink);
+      background: #f3f4e9;
+    }
+    body, p { margin: 0; }
+    main { max-width: 1480px; margin: auto; padding: 23px clamp(16px, 3.6vw, 60px); }
+    header, .tabs button, .v, footer, .between {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+    }
+    header { margin-bottom: 20px; }
+    header small { font-weight: 800; font-size: 12px; letter-spacing: 2px; color: var(--accent); }
+    h1 { margin: 2px 0 0; font-size: clamp(25px, 3.2vw, 37px); line-height: 1.27; letter-spacing: 1px; }
+    h1 span { margin-left: 16px; font-size: 0.44em; font-weight: 500; color: var(--muted); }
+    h2 { font-size: 16px; margin: 0; }
+    button, a { color: inherit; }
+    button, input { cursor: pointer; }
+    button { font: inherit; border: 0; background: none; padding: 0; }
+    button:focus-visible, a:focus-visible { outline: 3px solid #e59542; outline-offset: 2px; }
+    #save { font-weight: 700; border: 1px solid #8ba39a; padding: 8px 15px; border-radius: 7px; font-size: 14px; white-space: nowrap; }
+    #save:hover { background: #e0ecdf; }
+    .shell { display: grid; grid-template-columns: 315px minmax(0,1fr); border: 1px solid #b9cabb; border-radius: 15px; overflow: hidden; background: #fffef8; }
+    aside { padding: 22px; border-right: 1px solid var(--line); }
+    .tabs { display: grid; gap: 8px; }
+    .tabs button { border: 1px solid #d1ddcf; text-align: left; padding: 12px; border-radius: 9px; }
+    .tabs button[aria-pressed="true"] { background: var(--ink); color: white; border-color: var(--ink); }
+    .tabs button[aria-pressed="true"] .num { color: #d7f186; }
+    .tabs button[aria-pressed="false"]:hover { background: #f1f5ee; }
+    .num { font: 700 14px Consolas,monospace; }
+    .tabs strong { font-size: 16px; }
+    .length { margin-left: auto; font: 600 14px Consolas,monospace; }
+    #desc { font-size: 14px; margin: 15px 0; color: #415b50; line-height: 1.75; }
+    .sections { border-top: 1px solid var(--line); padding-top: 14px; }
+    .between small { color: var(--muted); }
+    #stages { display: grid; margin-top: 9px; gap: 2px; }
+    #stages button { padding: 6px 8px; border-radius: 6px; display: flex; align-items: center; text-align: left; gap: 9px; font-size: 14px; }
+    #stages button::before { content: ''; display: block; width: 7px; height: 7px; border-radius: 100%; background: #aec3af; }
+    #stages button.active::before { background: var(--accent); }
+    #stages button.active, #stages button:hover { background: #f1f3e8; font-weight: 700; }
+    #stages button.active { color: var(--accent); }
+    #stages small { margin-left: auto; font: 13px Consolas,monospace; color: var(--muted); }
+    .viewport { display: flex; flex-direction: column; min-width: 0; background: var(--ink); }
+    .atlas { flex: 1; min-height: clamp(495px, 64vh, 710px); padding: 12px 14px; }
+    .controls { background: #fffef8; border-top: 1px solid var(--line); padding: 15px 20px; }
+    #play { flex: none; width: 39px; height: 39px; border-radius: 50%; background: var(--ink); color: white; font-weight: bold; display: grid; place-items: center; }
+    #play:hover { background: #256049; }
+    #range { min-width: 24px; flex: 1; accent-color: var(--accent); }
+    #readout { font: 600 14px Consolas,monospace; white-space: nowrap; min-width: 64px; text-align: right; }
+    #tip { margin: 8px 0 0; font-size: 14px; min-height: 1.6em; }
+    #tip b { color: var(--accent); margin-right: 12px; }
+    .note { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; margin: 17px 0; font-size: 13px; color: #4e665c; }
+    .note b { color: #173d32; }
+    footer { border-top: 1px solid var(--line); padding-top: 12px; flex-wrap: wrap; font-size: 12px; color: #51675f; }
+    a { text-underline-offset: 3px; }
+    @media (max-width: 950px) {
+      .shell { grid-template-columns: 267px minmax(0,1fr); }
+      aside { padding: 14px; }
+      .tabs button { padding: 9px; gap: 7px; }
+      .tabs strong { font-size: 15px; }
+      .atlas { padding: 9px; }
+    }
+    @media (max-width: 760px) {
+      main { padding: 16px 10px; }
+      header { margin-bottom: 14px; }
+      h1 span { display: block; margin: 4px 0 0; }
+      #save { font-size: 12px; padding: 7px 8px; }
+      .shell { display: flex; flex-direction: column; }
+      aside { display: contents; }
+      .tabs { display: flex; padding: 11px 10px 6px; }
+      .tabs button { flex: 1; flex-wrap: wrap; gap: 6px; }
+      .length { font-size: 12px; }
+      .num { display: none; }
+      #desc { margin: 4px 13px 11px; font-size: 13px; }
+      .viewport { order: 2; }
+      .atlas { min-height: clamp(393px, 61vh, 620px); }
+      .controls { padding: 10px 14px; }
+      .sections { order: 3; padding: 10px 12px; }
+      #stages { grid-template-columns: 1fr 1fr; }
+      #stages button { padding: 5px; font-size: 12px; gap: 4px; }
+      #stages small { font-size: 11px; }
+      .note { grid-template-columns: 1fr; gap: 8px; }
+      #tip { min-height: 44px; font-size: 13px; }
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <header>
+      <div><small>SYSU KART　/　广州校区南校园</small><h1>康乐园环线<span>中大飞车 · 赛道与地标</span></h1></div>
+      <button id="save">↓ 下载地图数据</button>
+    </header>
+    <div class="shell">
+      <aside>
+        <div class="tabs">
+          <button id="short"><span class="num">01</span><strong>怀士堂短环</strong><span class="length"></span></button>
+          <button id="long"><span class="num">02</span><strong>园东湖长环</strong><span class="length"></span></button>
+        </div>
+        <p id="desc"></p>
+        <div class="sections">
+          <div class="between"><h2>沿途看点</h2><small>点击定位</small></div>
+          <div id="stages"></div>
+        </div>
+      </aside>
+      <div class="viewport">
+        <div class="atlas"></div>
+        <div class="controls">
+          <div class="v">
+            <button id="play" aria-label="播放路线预览">▶</button>
+            <input type="range" id="range" aria-label="沿赛道移动" min="0" value="0" step="1">
+            <output id="readout"></output>
+          </div>
+          <p id="tip"></p>
+        </div>
+      </div>
+    </div>
+    <div class="note">
+      <p><b>预览一圈　</b>红点沿主路前进，白箭头表示行驶方向。橙线为支路，园东湖的虚线段表示飞跃路线。预览速度与实战车速无关。</p>
+      <p><b>查看校园　</b>通过“查找地标”选择建筑或景点，放大后可看楼号。底图和航拍的拍摄年份有差异。道路、楼体和树位为游戏简化，不能用于导航。</p>
+    </div>
+    <footer>
+      <span><a href="https://openfreemap.org/">OpenFreeMap</a> · <a href="https://openmaptiles.org/">© OpenMapTiles</a> · <a href="https://www.openstreetmap.org/copyright">© OpenStreetMap contributors</a> · <a href="https://opendatacommons.org/licenses/odbl/1-0/">ODbL 1.0</a></span>
+      <span><a href="https://www.sysu.edu.cn/xxg/zdxq.htm">南校园地图</a>　<a href="https://cse.sysu.edu.cn/node/1343">校园地图册</a></span>
+    </footer>
+  </main>
+  <script>/*GUIDE*/</script>
+</body>
+</html>

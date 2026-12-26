@@ -26,7 +26,7 @@ export function resetCar(r, p, reason) {
   interruptCar(p, 'reset', r.tick);
   disconnect(p);
   clearSteering(p);
-  const max = water ? p.round * c.length + 1054 : p.s;
+  const max = water && c.segments.lake ? p.round * c.length + c.segments.lake.start - 4 : p.s;
   const free = (q) =>
     r.grid.every((b) => b === p || b.finish || b.rescue || Math.hypot(b.x - q.x, b.z - q.z) > 2.3);
   const safe = p.safe.findLast((q) => q.s <= max && free(q)) || p.safe.findLast((q) => q.s <= max);
@@ -101,9 +101,10 @@ export function recovery(r, p, k) {
     !(c.lakeSeg(p.seg) && p.u < c.anchor) &&
     !c.pads.some((b) => b.seg === p.seg && Math.abs(p.u - b.u) <= b.length / 2 + 1)
   ) {
-    const common = c.index && p.seg === 'main' && p.u >= 1054 && p.u < 1054.5;
+    const approach = c.index ? c.segments.lake.start - 4 : null;
+    const common = c.index && p.seg === 'main' && p.u >= approach && p.u < approach + 0.5;
     if (common || p.s - (p.safe.at(-1)?.s ?? -999) > 3) {
-      const u = common ? 1054 : p.u;
+      const u = common ? approach : p.u;
       p.safe.push({
         ...c.surface(p.seg, u),
         seg: p.seg,

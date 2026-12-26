@@ -172,14 +172,15 @@ export function pads(r, p, old) {
 export function prediction(c, p, t) {
   // Once caught, the upper deck is still named 'lake'. Never forecast a second landing.
   if (p.seg === 'lake' && p.u >= c.lip && !p.air) return;
+  const gate = c.segments.lake?.start;
   const approach =
     c.index &&
     p.seg === 'main' &&
-    p.u >= 1058 - (42 - c.lip) &&
-    p.u < 1058 &&
+    p.u >= gate - (42 - c.lip) &&
+    p.u < gate &&
     (p.choice === 'lake' || p.d < -1.65);
   if (!approach && (!c.lakeSeg(p.seg) || p.u > c.anchor || p.seg === 'lower' || p.u < c.lip - 42)) return;
-  const remaining = approach ? c.lip + 1058 - p.u : Math.max(0, c.lip - p.u),
+  const remaining = approach ? c.lip + gate - p.u : Math.max(0, c.lip - p.u),
     a = p.surface.yaw - p.moveYaw;
   const speed =
     (p.air
@@ -191,10 +192,20 @@ export function prediction(c, p, t) {
             Math.sqrt(p.speed ** 2 + 62 * Math.min(12, remaining))
           )
         )) * Math.cos(a);
-  const v = p.air?.v ?? 8.1 * limit(speed / (148 / 3.6), 0, 1);
-  const f = p.air
-      ? p.u - c.lip + speed * Math.max(0, (2 * v) / 18 - (t - p.air.start) / 120)
-      : (speed * 2 * v) / 18,
-    d = p.d + Math.tan(a) * (remaining + f - (p.air ? p.u - c.lip : 0));
-  return { speed, f, d, layer: catchDeck(true, f, d) || catchDeck(false, f, d) };
+  const flight = p.air?.kind === 'lake' ? p.air : null;
+  const arc = flight || { y: 1.5, v: 8.1 * limit(speed / (148 / 3.6), 0, 1), g: 18 };
+  const elapsed = flight ? (t - flight.start) / 120 : 0;
+  const from = flight ? p.u - c.lip : 0;
+  // Check the same two crossings as fly(). Once the car has fallen below
+  // the glass it cannot switch back to it by advancing into the catch zone.
+  for (const high of [true, false]) {
+    const duration = airTime(arc, high ? 1.5 : 0);
+    if (high && flight && elapsed >= duration) continue;
+    const travel = speed * Math.max(0, duration - elapsed);
+    const f = from + travel;
+    const d = p.d + Math.tan(a) * (remaining + travel);
+    const layer = catchDeck(high, f, d);
+    if (layer || !high)
+      return { speed, f, d, layer, from, startD: flight ? p.d : 0, elapsed, duration, v: arc.v };
+  }
 }

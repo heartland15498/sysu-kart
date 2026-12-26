@@ -1,9 +1,14 @@
+import { repeatPhoto } from './textures.js';
+import { glazedRoof } from './finishes.js';
+import { pane } from './glazing.js';
+import { timberEntry } from './facade-entry.js';
+import { site } from './sites.js';
 import { eastCampus } from './east.js';
 import { heritage } from './heritage.js';
 import { xingPavilion, memorialGarden, archway, inkSign } from './axis.js';
 import * as T from 'three';
 import { randomSource } from '../course.js';
-import { TAU, group, block, drum, egg, beam, mesh, triangles, panel, canvasMap, label } from './primitives.js';
+import { TAU, group, block, drum, egg, beam, mesh, triangles, panel, canvasMap } from './primitives.js';
 
 const brick = 0xa15f49,
   terra = 0xaf6d55,
@@ -17,29 +22,14 @@ const trim = 0xf3ce99,
 const pillar = 0x9c3828;
 
 function brickMap() {
-  const rand = randomSource(721);
-  const tex = canvasMap(
-    512,
-    512,
-    (g) => {
-      g.fillStyle = '#b68a71';
-      g.fillRect(0, 0, 512, 512);
-      for (let j = 0; j < 32; j++) {
-        for (let i = -1; i < 16; i++) {
-          const x = i * 32 + (j % 2) * 16,
-            y = j * 16;
-          g.fillStyle = 'hsl(' + (13 + rand() * 6) + ' 36% ' + (45 + rand() * 10) + '%)';
-          g.fillRect(x, y, 31, 15);
-          g.fillStyle = '#ffc98752';
-          g.fillRect(x, y, 31, 1);
-          g.fillStyle = '#681c1955';
-          g.fillRect(x, y + 14, 31, 1);
-        }
-      }
-    },
-    true
-  );
-  const wall = new T.MeshLambertMaterial({ map: tex });
+  const wall = new T.MeshPhongMaterial({
+    map: repeatPhoto('brick', 1.86),
+    normalMap: repeatPhoto('brickNormal', 1.86),
+    normalScale: new T.Vector2(0.7, 0.7),
+    specular: 0x131313,
+    shininess: 12,
+  });
+  wall.color.setRGB(1.67, 1.65, 2.14);
   wall.userData.masonry = true;
   return wall;
 }
@@ -48,9 +38,10 @@ function roof(g, w, d, h, y, color = tile, hip = 0.72, ribs = false) {
   // A slightly concave tiled pitch and raised tips at the four corners.
   const weight = (Math.min(w, d) / 2) * hip;
   const ridge = w * 0.5 - weight;
-  const shell = new T.MeshLambertMaterial({ color, side: T.DoubleSide, flatShading: true });
+  const shell = glazedRoof(color);
   for (const side of [-1, 1]) {
     const coords = [],
+      uv = [],
       idx = [];
     function at(t, u) {
       return [
@@ -61,14 +52,16 @@ function roof(g, w, d, h, y, color = tile, hip = 0.72, ribs = false) {
     }
     for (let j = 0; j <= 4; j++) {
       for (let i = 0; i <= 16; i++) {
-        coords.push(...at(i / 8 - 1, j / 4));
+        const p = at(i / 8 - 1, j / 4);
+        coords.push(...p);
+        uv.push(p[0] / 1.98, (Math.hypot(d / 2, h) * j) / 8.1);
         if (i && j) {
           const n = coords.length / 3 - 1;
           idx.push(n - 18, n - 17, n, n - 18, n, n - 1);
         }
       }
     }
-    const m = mesh(g, triangles(coords, idx), shell);
+    const m = mesh(g, triangles(coords, idx, uv), shell);
     m.castShadow = m.receiveShadow = true;
     const steps = ribs ? Math.ceil(w * 2.6) : 0;
     const light = color === tile ? tileLight : 0x456b92;
@@ -80,7 +73,11 @@ function roof(g, w, d, h, y, color = tile, hip = 0.72, ribs = false) {
     const a = [(side * w) / 2, y + h * 0.12, d / 2],
       b = [a[0], a[1], -d / 2],
       c = [side * ridge, y + h, 0];
-    mesh(g, triangles([...a, ...b, ...c], [0, 1, 2]), shell);
+    mesh(
+      g,
+      triangles([...a, ...b, ...c], [0, 1, 2], [0, 0, d / 2, 0, d / 4, Math.hypot(weight, h) / 2]),
+      shell
+    );
     beam(g, color, a, c, 0.13);
     beam(g, color, b, c, 0.13);
   }
@@ -92,19 +89,41 @@ function roof(g, w, d, h, y, color = tile, hip = 0.72, ribs = false) {
 function windowUnit(parent, x, y, z, w, h, arched = false, angle = 0, tint = glass) {
   const g = group(parent, x, y, z, angle);
   const r = w * 0.5;
+  // Mild variations in the glass give the long red halls some depth
+  // between their masonry piers. Choose once per bay, not once per frame.
+  const light = Math.sin(1.81 * x + 2.18 * y + 0.83 * z);
+  const tone = light > 0.55 ? 0x4b605c : light < -0.51 ? 0x233b40 : tint;
+  const glazing = pane(tone);
   block(g, red, 0, 0, 0, w + 0.32, h + 0.26, 0.12);
   block(g, dark, 0, 0, 0.09, w, h, 0.1);
-  block(g, tint, 0, 0, 0.15, w - 0.18, h - 0.16, 0.035);
+  block(g, glazing, 0, 0, 0.15, w - 0.18, h - 0.16, 0.035);
   for (let i = -1; i <= 1; i++) block(g, dark, (i * w) / 4, 0, 0.19, 0.045, h, 0.05);
   for (const side of [-1, 1]) block(g, dark, 0, h * 0.18 * side, 0.19, w, 0.055, 0.05);
   block(g, trim, 0, -h / 2 - 0.13, 0.08, w + 0.34, 0.15, 0.43);
   if (arched) {
-    mesh(g, new T.CircleGeometry(r, 18, 0, Math.PI), tint, 0, h / 2, 0.14);
+    mesh(g, new T.CircleGeometry(r, 18, 0, Math.PI), glazing, 0, h / 2, 0.14);
     mesh(g, new T.RingGeometry(r, r + 0.19, 20, 1, 0, Math.PI), terra, 0, h / 2, 0.13);
     mesh(g, new T.RingGeometry(r - 0.085, r, 20, 1, 0, Math.PI), dark, 0, h / 2, 0.17);
-    for (let i = 0; i < 5; i++) {
+    block(g, dark, 0, h * 0.5, 0.197, w, 0.083, 0.065);
+    for (let i = 1; i < 4; i++) {
       const a = (i * Math.PI) / 4;
-      beam(g, dark, [0, h / 2, 0.18], [r * Math.cos(a), h / 2 + r * Math.sin(a), 0.18], 0.04);
+      block(
+        g,
+        dark,
+        r * 0.5 * Math.cos(a),
+        h * 0.5 + r * 0.5 * Math.sin(a),
+        0.186,
+        r,
+        0.063,
+        0.067
+      ).rotation.z = a;
+    }
+    if (w > 1.58) {
+      block(g, 0xd1ac7f, 0, h * 0.5 + r + 0.116, 0.159, 0.246, 0.288, 0.124);
+      for (const sign of [-1, 1]) {
+        block(g, 0xdeb886, sign * (r + 0.076), h * 0.5, 0.144, 0.306, 0.134, 0.185);
+        block(g, red, sign * (r + 0.086), -0.021, 0.081, 0.156, h - 0.045, 0.152);
+      }
     }
   } else block(g, terra, 0, h / 2 + 0.13, 0.08, w + 0.38, 0.2, 0.26);
 }
@@ -146,7 +165,15 @@ function gable(g, w, h, bottom, d, color, mat) {
     );
     cover.rotation.z = -side * slope;
     for (let z0 = -d / 2 - 0.5; z0 < d / 2 + 0.6; z0 += 0.32) {
-      beam(g, tileLight, [0, bottom + h + 0.25, z0], [side * (w / 2 + 0.64), bottom - 0.09, z0], 0.062, 0.062, 6);
+      beam(
+        g,
+        tileLight,
+        [0, bottom + h + 0.25, z0],
+        [side * (w / 2 + 0.64), bottom - 0.09, z0],
+        0.062,
+        0.062,
+        6
+      );
     }
   }
   block(g, mat, 0, bottom - 0.15, 0, w, 0.3, d);
@@ -155,20 +182,22 @@ function gable(g, w, h, bottom, d, color, mat) {
 
 // The north façade faces the central lawn. Both end bays rise above a recessed two-level porch.
 function swasey(parent, mat) {
-  const g = group(parent, -25.74, 0, 184.63, Math.PI - 0.155);
-  block(g, brick, 0, 5.44, 0, 28.7, 10.88, 10.7);
+  const g = site(parent, '怀士堂', Math.PI - 0.155);
+  block(g, mat, 0, 5.44, 0, 28.7, 10.88, 10.7);
   block(g, mat, 0, 5.58, -0.08, 23.9, 10.6, 10.93);
   const nave = group(g, 0, 0, -12.35, Math.PI / 2);
   block(nave, mat, 0, 5.24, 0, 20.5, 10.48, 12.25);
   roof(nave, 21.6, 13.6, 2.47, 10.67);
   for (const e of [-1, 1]) {
-    for (let i = -2; i <= 2; i++) windowUnit(nave, i * 3.65, 5.49, e * 6.15, 1.55, 4.8, true, e > 0 ? 0 : Math.PI);
+    for (let i = -2; i <= 2; i++)
+      windowUnit(nave, i * 3.65, 5.49, e * 6.15, 1.55, 4.8, true, e > 0 ? 0 : Math.PI);
   }
   southFront(parent, mat);
 
   roof(g, 30.2, 12.64, 2.82, 11.15, tile, 0.68, true);
   block(g, 0xa48f74, 0, 0.85, 0.03, 28.95, 1.7, 11.04);
   block(g, trim, 0, 1.9, 0, 29.18, 0.32, 11.33);
+  block(g, 0xbcb5a5, 0, -0.119, 13.01, 4.12, 0.086, 7.79);
   for (let i = 0; i < 10; i++) {
     block(g, i % 2 ? 0xcdb9a0 : 0xd7c6ac, 0, 0.105 + i * 0.204, 9.33 - 0.37 * i, 5.35, 0.22, 0.42);
   }
@@ -196,7 +225,8 @@ function swasey(parent, mat) {
     windowUnit(tower, 0, 8.47, 4.46, 1.66, 1.71);
     windowUnit(tower, 0, 11.96, 4.46, 1.5, 1.78);
     mesh(tower, new T.CircleGeometry(0.31, 18), cream, 0, 13.87, 4.51);
-    for (const y of [6.85, 10.18, 14.89]) block(tower, cream, 0, y, 4.46, 0.9, 0.9, 0.1).rotation.z = Math.PI / 4;
+    for (const y of [6.85, 10.18, 14.89])
+      block(tower, cream, 0, y, 4.46, 0.9, 0.9, 0.1).rotation.z = Math.PI / 4;
     windowUnit(g, 12.55 * side, 4.24, 5.38, 1.34, 2.68, true);
     for (let i = -1; i <= 1; i++)
       windowUnit(g, side * 14.38, 5.12, i * 3.12, 1.4, 3.35, true, (side * Math.PI) / 2);
@@ -209,17 +239,16 @@ function swasey(parent, mat) {
     block(g, trim, side * 3.48, 2.73, 7.01, 2, 0.13, 0.88);
     for (let j = 0; j < 6; j++) block(g, tile, side * (2.76 + j * 0.28), 2.5, 7.01, 0.13, 0.5, 0.13);
   }
-  block(g, dark, 0, 3.49, 5.52, 2.5, 3.16, 0.31);
-  for (let j = -2; j <= 2; j++) block(g, 0x754132, j * 0.46, 3.49, 5.7, 0.08, 3.16, 0.09);
+  timberEntry(g, 0, 2.046, 5.672, 2.58, 3.024);
   windowUnit(g, 0, 8.64, 5.52, 2.47, 2.52, true);
   mesh(g, new T.CircleGeometry(1.23, 24, 0, Math.PI), trim, 0, 5.12, 5.6);
   mesh(g, new T.CircleGeometry(0.38, 24), cream, 0, 5.62, 5.69);
   block(g, dark, 0, 5.72, 5.73, 0.046, 0.27, 0.06);
   block(g, dark, 0.095, 5.62, 5.73, 0.22, 0.045, 0.06);
   for (const side of [-1, 1]) {
-    block(g, 0xb7aca0, side * 3.43, 5.788, 5.576, 1.07, 1.462, 0.137);
+    block(g, 0xb7aca0, side * 3.43, 6.364, 5.576, 1.07, 0.724, 0.137);
     for (let j = 0; j < 6; j++)
-      block(g, 0x726b64, side * 3.43 + (j - 2.5) * 0.117, 5.807, 5.652, 0.017, 1.107, 0.012);
+      block(g, 0x726b64, side * 3.43 + (j - 2.5) * 0.117, 6.364, 5.652, 0.017, 0.507, 0.012);
     block(g, 0xbaa894, side * 4.254, 4.47, 7.495, 0.45, 0.94, 0.069);
     panel(g, inkSign('懷士堂', '#bdac99', '#354738', true), side * 4.254, 4.48, 7.544, 0.37, 0.89);
     block(g, 0x344747, side * 1.381, 4.63, 5.87, 0.23, 0.435, 0.206);
@@ -248,12 +277,38 @@ function swasey(parent, mat) {
 }
 
 function martin(parent, mat) {
-  const g = group(parent, 65.78, 0, 18.79, -0.204);
+  const g = site(parent, '马丁堂', -0.204);
   block(g, mat, 0, 7.05, 0, 51.2, 14.1, 18.4);
   block(g, 0xac8c76, 0, 0.64, 0, 51.7, 1.28, 18.82);
   for (const y of [1.3, 5.89, 9.81]) block(g, trim, 0, y, 0, 51.66, 0.25, 18.86);
   block(g, 0xdcb57e, 0, 13.83, 0, 51.49, 0.55, 18.59);
-  roof(g, 53.1, 20.5, 4.46, 14.61, tile, 0.94);
+  // The aerial views from both directions show a long pale flat roof
+  // surrounded by four green slopes, not a ridge running down the middle.
+  const rim = [
+    [26.65, 10.52],
+    [-26.65, 10.52],
+    [-26.65, -10.52],
+    [26.65, -10.52],
+  ];
+  const at = (i, t) => {
+    const [x, z] = rim[i % 4];
+    return [x - Math.sign(x) * 5.31 * t, 14.26 + 2.91 * t, z - Math.sign(z) * 5.31 * t];
+  };
+  block(g, cream, 0, 14.11, 0, 52.7, 0.28, 20.36);
+  block(g, 0xbbb7a6, 0, 16.99, 0, 42.77, 0.32, 10.48);
+  for (let j = 0; j < 4; j++) {
+    const width = j % 2 === 0 ? 26.65 : 10.52;
+    const side = triangles(
+      [...at(j, 0), ...at(j + 1, 0), ...at(j + 1, 1), ...at(j, 1)],
+      [0, 2, 1, 0, 3, 2],
+      [0, 0, width, 0, width - 2.655, 3.03, 2.655, 3.03]
+    );
+    const roofSide = mesh(g, side, glazedRoof(tile));
+    roofSide.castShadow = roofSide.receiveShadow = true;
+    beam(g, tileLight, at(j, 0), at(j, 1), 0.142);
+    beam(g, tile, at(j, 1), at(j + 1, 1), 0.164);
+  }
+  for (let j = -4; j <= 4; j++) block(g, 0x9d9c94, j * 4.77, 17.17, 0, 0.118, 0.091, 10.36);
   for (const side of [-1, 1]) {
     const face = group(g, 0, 0, 0, side > 0 ? 0 : Math.PI);
     for (let i = -7; i <= 7; i++) {
@@ -272,14 +327,19 @@ function martin(parent, mat) {
       windowUnit(face, j * 2.7, 7.52, 9.77, 1.55, 2.41);
       windowUnit(face, j * 2.7, 2.45, 9.77, 2.1, 3.47, true, 0, 0x183235);
     }
+    timberEntry(face, 0, 1.269, 10.016, 2.07, 2.78);
+    block(face, 0x723e2a, 0, 5.946, 10.052, 9.04, 0.142, 0.91);
+    block(face, 0xd9bf8c, 0, 6.091, 10.117, 9.328, 0.148, 1.066);
     for (let j = -1.5; j <= 1.5; j++) block(face, trim, j * 2.7, 3.07, 10.02, 0.35, 5.29, 0.58);
     panel(face, inkSign('中山大学人类学系', '#e2dcd3', '#1d2930'), 0, 5.49, 10.39, 4.93, 0.71);
-    for (let i = 0; i < 7; i++) block(face, 0xb6a88e, 0, 0.097 + i * 0.18, 13.07 - i * 0.412, 6.06, 0.189, 0.419);
+    for (let i = 0; i < 7; i++)
+      block(face, 0xb6a88e, 0, 0.097 + i * 0.18, 13.07 - i * 0.412, 6.06, 0.189, 0.419);
     for (const e of [-1, 1]) {
       block(face, 0xccbfaa, e * 3.12, 0.81, 11.92, 0.348, 0.58, 3.34).rotation.x = 0.362;
       block(face, 0xc5b6a1, e * 3.12, 0.509, 13.49, 0.669, 1.08, 0.71);
       block(face, 0x999890, e * 3.12, 1.036, 13.49, 0.72, 0.148, 0.78);
-      for (let j = 0; j < 6; j++) block(face, 0xb67558, (5.16 + j * 3.39) * e, 6.284, 9.345, 0.258, 10.85, 0.334);
+      for (let j = 0; j < 6; j++)
+        block(face, 0xb67558, (5.16 + j * 3.39) * e, 6.284, 9.345, 0.258, 10.85, 0.334);
     }
     if (side > 0) {
       const lion = group(face, -6.37, 0, 14.786);
@@ -300,14 +360,14 @@ function martin(parent, mat) {
   }
 }
 
-export function landmarks(parent) {
+export function landmarks(parent, facades) {
   const mat = brickMap();
   swasey(parent, mat);
   xingPavilion(parent);
   memorialGarden(parent);
   archway(parent);
   martin(parent, mat);
-  heritage(parent, { mat, roof, windowUnit });
+  heritage(parent, { mat, roof, windowUnit, facades });
   eastCampus(parent, { mat, roof, windowUnit });
 }
 

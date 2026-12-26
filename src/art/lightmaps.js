@@ -1,4 +1,5 @@
 import * as T from 'three';
+import { repeatPhoto } from './textures.js';
 import { randomSource } from '../course.js';
 import { canvasMap, TAU } from './primitives.js';
 
@@ -9,8 +10,8 @@ export function gardenLight(data, trees) {
   const field = canvasMap(2048, 2048, (g) => {
     g.fillStyle = '#fff';
     g.fillRect(0, 0, 2048, 2048);
-    g.scale(2, 2);
-    g.translate(320, 438);
+    g.scale(2048 / 1810, 2048 / 1540);
+    g.translate(945, 770);
     function shade(x, z, r, power) {
       const grad = g.createRadialGradient(x, z, 0, x, z, r);
       grad.addColorStop(0, 'rgba(0,0,0,' + power + ')');
@@ -36,7 +37,7 @@ export function gardenLight(data, trees) {
       }
     }
     for (const [x, z] of trees) {
-      shade(x + 0.53, z + 0.34, 12 + random() * 5.1, 0.28);
+      shade(x + 1.37, z + 0.82, 12 + random() * 5.1, 0.32);
       shade(x, z, 4.7, 0.42);
       shade(x, z, 1.9, 0.59);
       for (let j = 0; j < 9; j++) {
@@ -80,11 +81,35 @@ export function gardenLight(data, trees) {
     true
   );
   field.colorSpace = splashes.colorSpace = T.NoColorSpace;
+  const verge = repeatPhoto('verge');
   const installed = new WeakSet();
   function use(m) {
-    if (!m || installed.has(m)) return;
+    // Transparent bridge panels have a separate opacity shader and no
+    // Lambert ground pass. Leave their per-route blend intact.
+    if (!m || m.isMeshBasicMaterial || installed.has(m)) return;
     installed.add(m);
+    const lawn = m.userData.lawn === true;
     m.onBeforeCompile = (shader) => {
+      if (lawn) {
+        shader.uniforms.vergeTexture = { value: verge };
+        // Both the lawn plane and individual surveyed polygons use metre UVs.
+        // Rotate the second octave so the grass has no visible square repeat.
+        shader.fragmentShader =
+          'uniform sampler2D vergeTexture;\n' +
+          shader.fragmentShader.replace(
+            '#include <map_fragment>',
+            `
+            vec2 turfUv=groundPosition*0.201;
+            vec2 turnUv=mat2(.8,-.6,.6,.8)*turfUv;
+            vec3 dry=texture2D(vergeTexture,turnUv*1.76).rgb*vec3(.52,.51,.52);
+            vec3 blades=texture2D(map,turfUv).rgb;
+            vec3 patches=texture2D(map,turnUv*.173).rgb;
+            float fertility=texture2D(sunPatchMap,turnUv*.064).r;
+            diffuseColor.rgb *= (blades*.69 + patches*.31) * vec3(.92,1.03,.98);
+            diffuseColor.rgb = mix(diffuseColor.rgb, dry*vec3(.88,1.26,.8),smoothstep(.41,.68,fertility)*.69);
+          `
+          );
+      }
       shader.uniforms.exposureMap = { value: field };
       shader.uniforms.sunPatchMap = { value: splashes };
       shader.vertexShader =
@@ -106,17 +131,17 @@ export function gardenLight(data, trees) {
           '#include <color_fragment>',
           `
         #include <color_fragment>
-        vec2 exposureUV=(groundPosition+vec2(320.,438.))/1024.;
+        vec2 exposureUV=(groundPosition+vec2(945.,770.))/vec2(1810.,1540.);
         float occlusion=1.-texture2D(exposureMap,vec2(exposureUV.x,1.-exposureUV.y)).r;
         float sun=texture2D(sunPatchMap,groundPosition/22.).r;
         float haze=texture2D(sunPatchMap,groundPosition/47.23).r;
         float specks=smoothstep(.44,.87,sun*.77+haze*.23);
-        vec3 tint=mix(vec3(.33,.395,.47),vec3(1.69,1.54,1.22),specks);
+        vec3 tint=mix(vec3(.43,.515,.62),vec3(1.61,1.46,1.16),specks);
         diffuseColor.rgb*=mix(vec3(1.),tint,clamp(occlusion*1.51,0.,1.));
       `
         );
     };
-    m.customProgramCacheKey = () => 'campus-ground-v2';
+    m.customProgramCacheKey = () => (lawn ? 'campus-turf-v3' : 'campus-ground-v3');
     m.needsUpdate = true;
   }
   return {
@@ -124,6 +149,7 @@ export function gardenLight(data, trees) {
     dispose() {
       field.dispose();
       splashes.dispose();
+      verge.dispose();
     },
   };
 }

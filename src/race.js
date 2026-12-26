@@ -1,5 +1,5 @@
 import { updateGuide } from './junctions.js';
-import { drivers, rules, cap } from './config.js';
+import { drivers, rules, cap, kartSize } from './config.js';
 import { advance, place, select, gates, rank } from './sim/progress.js';
 import { boostState, evaluate, grant, separate } from './sim/boost.js';
 import { fresh, disconnect, driftInput, driftStep } from './sim/drift.js';
@@ -15,7 +15,9 @@ export function clockText(t, ms = false) {
   if (!Number.isFinite(t)) return '—';
   const n = Math.floor(Math.max(0, t) * (ms ? 1000 : 100));
   const num = (n, w = 2) => String(n).padStart(w, '0');
-  return num(Math.floor(t / 60)) + ':' + num(Math.floor(t) % 60) + '.' + num(n % (ms ? 1000 : 100), ms ? 3 : 2);
+  return (
+    num(Math.floor(t / 60)) + ':' + num(Math.floor(t) % 60) + '.' + num(n % (ms ? 1000 : 100), ms ? 3 : 2)
+  );
 }
 function racer(c, id, slot, human, solo, opts) {
   const p = {
@@ -277,7 +279,7 @@ export function createRace(course, driver = 0, mode = 'cup', seed = 1947, option
       advance(course, p, dist, impulse(p, t));
       if (p.s >= r.finishLine && p.old.s < r.finishLine && p.gate === course.splits.length)
         p.finishU = (r.finishLine - p.old.s) / (p.s - p.old.s);
-      p.wheel += dist / 0.235;
+      p.wheel += dist / (course.kartScale * kartSize.tireRadius);
       wall(r, p);
     }
     if (!solo) {

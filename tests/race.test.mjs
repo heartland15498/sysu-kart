@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { makeCourse } from '../src/course.js';
 import { createRace, clockText } from '../src/race.js';
 import { ghostAt, encode, decode } from '../src/replay.js';
-import { catCount } from '../src/config.js';
+import { catCount, kartSize } from '../src/config.js';
 const map = JSON.parse(readFileSync(new URL('../data/south.json', import.meta.url)));
 const gas = { gas: true, steer: 0 };
 const courses = map.courses.map((_, index) => makeCourse(map, index));
@@ -33,7 +33,8 @@ for (const c of courses) {
             assert.ok(Number.isFinite(k.s));
             if (!k.air)
               assert.ok(
-                k.d <= k.surface.right - 0.59 && k.d >= -k.surface.left + 0.59,
+                k.d <= k.surface.right - kartSize.halfWidth + 1e-6 &&
+                  k.d >= -k.surface.left + kartSize.halfWidth - 1e-6,
                 [k.seg, k.u, k.d].join()
               );
             if (k.seg !== 'main') seen.add(k.seg);
@@ -106,7 +107,10 @@ test('单独建模的地标仍对应南校园楼体，防止静默错位', async
     const xs = outline.map((p) => p[0]),
       zs = outline.map((p) => p[1]);
     assert.ok(
-      x > Math.min(...xs) - 1 && x < Math.max(...xs) + 1 && z > Math.min(...zs) - 1 && z < Math.max(...zs) + 1,
+      x > Math.min(...xs) - 1 &&
+        x < Math.max(...xs) + 1 &&
+        z > Math.min(...zs) - 1 &&
+        z < Math.max(...zs) + 1,
       '检查建筑 ' + id
     );
   }

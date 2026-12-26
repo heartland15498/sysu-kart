@@ -40,8 +40,8 @@ export function pickups(parent, race) {
   const boxes = race.crates.map((box) => {
     const cube = collectible(glass, question, parent);
     const v = c.road(box.u, box.d);
-    cube.scale.setScalar(c.raceScale * 0.91);
-    cube.position.set(v.x, 0.86, v.z);
+    cube.scale.setScalar(0.5);
+    cube.position.set(v.x, 0.55, v.z);
     return cube;
   });
   const planes = new Map();
@@ -54,7 +54,7 @@ export function pickups(parent, race) {
         Math.hypot(p.x - g.position.x, p.z - g.position.z) < 145;
       if (g.visible) {
         g.rotation.set(0.092, t * 1.55, 0.105);
-        g.position.y = 0.86 + Math.sin(t * 3.8 + i) * 0.092;
+        g.position.y = 0.55 + Math.sin(t * 3.8 + i) * 0.065;
       }
     });
     for (const [flight, g] of planes) {
@@ -91,11 +91,12 @@ export function pickups(parent, race) {
           mesh(g, geo, material);
           block(g, 0xf25227, 0, 0.022, -0.04, 0.067, 0.048, 1.29);
         }
+        g.scale.setScalar(0.75);
         planes.set(flight, g);
       }
       const o = planes.get(flight),
         a = flight.kind === 'plane';
-      o.position.set(flight.x, flight.y + (a ? 1.22 + Math.sin(t * 6) * 0.19 : 0.01), flight.z);
+      o.position.set(flight.x, flight.y + (a ? 0.71 + Math.sin(t * 6) * 0.115 : 0.01), flight.z);
       o.rotation.set(a ? -0.103 : 0, flight.moveYaw, a ? Math.sin(t * 5) * 0.4 : 0, 'YXZ');
     }
   }
@@ -105,14 +106,17 @@ export function pickups(parent, race) {
 export function petals(parent) {
   const count = 165,
     rand = randomSource(781);
-  const points = new T.InstancedMesh(
-    new T.OctahedronGeometry(1, 0),
-    new T.MeshLambertMaterial({ side: T.DoubleSide }),
-    count
+  const leaf = triangles(
+    [
+      0, 0, -1, -0.62, 0.19, -0.4, 0.62, 0.32, -0.4, 0, 0.03, -0.22, -0.54, 0.31, 0.35, 0.47, 0.38, 0.36, 0,
+      0.64, 1,
+    ],
+    [0, 1, 3, 0, 3, 2, 1, 4, 3, 2, 3, 5, 4, 6, 3, 5, 3, 6]
   );
+  const points = new T.InstancedMesh(leaf, new T.MeshLambertMaterial({ side: T.DoubleSide }), count);
   points.frustumCulled = false;
   const seeds = Array.from({ length: count }, (_, i) => {
-    points.setColorAt(i, new T.Color([0xff6937, 0xffae39, 0xff5941, 0xffde6c][i % 4]));
+    points.setColorAt(i, new T.Color([0xc97631, 0xd79c42, 0x999f4e, 0xe5b847, 0xa58534, 0xc94e30][i % 6]));
     return { u: rand(), v: rand(), x: rand(), r: 0.025 + rand() * 0.047 };
   });
   parent.add(points);
@@ -125,7 +129,7 @@ export function petals(parent) {
       const h = mod(12 * v.v - t * (0.54 + v.x * 0.4), 12);
       p.position.set(x + Math.sin(phase) * 0.83, h, z + Math.cos(phase));
       p.rotation.set(3 * phase, i + t * 2.1, phase * 0.61);
-      p.scale.set(v.r * 0.72, v.r * 0.24, v.r * 1.56);
+      p.scale.set(v.r * 0.94, v.r * 0.63, v.r * 1.43);
       p.updateMatrix();
       points.setMatrixAt(i, p.matrix);
     });
@@ -153,17 +157,17 @@ export function sparks(parent, course) {
         part = mod(t * (k.drift.valid ? 3.3 : 1.65) + u, 1);
       const side = i % 2 ? 1 : -1,
         strength = 1 - part;
-      const off = side * (0.57 + part * v * 0.75),
-        back = 0.48 + part * (1 + w * 2),
+      const off = side * (course.kartScale * 0.806 + part * v * 0.43),
+        back = course.kartScale * 0.662 + part * (0.61 + w * 1.25),
         yaw = k.bodyYaw;
       const pos = {
         x: k.x - Math.sin(yaw) * back - Math.cos(yaw) * off,
         z: k.z - Math.cos(yaw) * back + Math.sin(yaw) * off,
         yaw,
       };
-      const h = Math.sin(part * Math.PI) * v * 0.54;
-      p.position.set(pos.x, k.y + 0.12 + h, pos.z);
-      p.scale.set(0.029, 0.048, 0.23).multiplyScalar(strength * (1 + v));
+      const h = Math.sin(part * Math.PI) * v * 0.32;
+      p.position.set(pos.x, k.y + 0.069 + h, pos.z);
+      p.scale.set(0.02, 0.031, 0.147).multiplyScalar(strength * (1 + v));
       p.rotation.set(0.36 - part * 0.8, pos.yaw - side * v * 0.31, v * 4, 'YXZ');
       p.updateMatrix();
       spark.setMatrixAt(i, p.matrix);

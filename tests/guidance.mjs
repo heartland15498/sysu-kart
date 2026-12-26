@@ -5,6 +5,7 @@ async function crowded(p, id, u) {
     ([id, u]) => {
       const r = driveTest.race,
         c = r.course;
+      u = c.station(u);
       driveTest.preview(u, 0, 'main', 150 / 3.6);
       driveTest.pump(1);
       // Deliberate sightline stress case, after the physics tick.
@@ -86,7 +87,12 @@ async function driveGate(p, goal, sequence, snapshot) {
   await p.evaluate(
     ([long, a]) => {
       driveTest.pump(500);
-      driveTest.preview(long ? 935 : a ? 260 : 820, 0, 'main', 110 / 3.6);
+      driveTest.preview(
+        driveTest.environment.course.station(long ? 935 : a ? 260 : 820),
+        0,
+        'main',
+        110 / 3.6
+      );
       window.contacts = [];
       const r = driveTest.race,
         step = r.step;
@@ -136,7 +142,10 @@ async function driveGate(p, goal, sequence, snapshot) {
     assert.equal(frames.at(-1).layer, 'wood');
     assert.equal(frames.at(-1).hint, '');
   }
-  if (long) assert.ok(!frames.some((row) => row.local > 1058 && row.guide));
+  if (long) {
+    const gate = await p.evaluate(() => driveTest.environment.course.segments.lake.start);
+    assert.ok(!frames.some((row) => row.local > gate && row.guide));
+  }
   return frames;
 }
 
@@ -152,7 +161,7 @@ async function checkSteering(p, snapshot) {
     await p.click('#start');
     await pump(500);
     await p.keyboard.down('w');
-    await p.evaluate(() => driveTest.preview(1460, 0, 'main', 30));
+    await p.evaluate(() => driveTest.preview(driveTest.environment.course.station(1460), 0, 'main', 30));
     await p.keyboard.down('ArrowRight');
     const tap = await pump(12);
     assert.equal(tap.source, 'key');
@@ -161,9 +170,11 @@ async function checkSteering(p, snapshot) {
     assert.equal(released.axis, 0);
     assert.ok(Math.abs(released.d - [0.375, 0.253, 0.296][id]) < 0.002);
     // Pick up a green boost before positioning on the long straight.
-    await p.evaluate(() => driveTest.preview(87, 1.224, 'main', 31));
+    await p.evaluate(() => driveTest.preview(driveTest.environment.course.station(87), 1.224, 'main', 31));
     await pump(6);
-    await p.evaluate(() => driveTest.preview(1460, 0, 'main', 150 / 3.6));
+    await p.evaluate(() =>
+      driveTest.preview(driveTest.environment.course.station(1460), 0, 'main', 150 / 3.6)
+    );
     const weave = [];
     for (const key of ['d', 'a', 'a', 'd']) {
       await p.keyboard.down(key);
@@ -173,7 +184,7 @@ async function checkSteering(p, snapshot) {
     }
     assert.ok(weave.every((s) => s.speed >= 150 / 3.6 && !s.walls && !s.wall && Math.abs(s.d) < 0.4));
     await snapshot(p, 'steer-' + id);
-    await p.evaluate(() => driveTest.preview(1460, 0, 'main', 31));
+    await p.evaluate(() => driveTest.preview(driveTest.environment.course.station(1460), 0, 'main', 31));
     await p.keyboard.down('a');
     const held = await pump(full);
     assert.equal(held.axis, -1);
@@ -201,7 +212,7 @@ export async function checkGuidance(newGame, snapshot) {
     if (!long) {
       // First box before the A countdown. Keep the pickup from covering the sign.
       await p.evaluate(() => {
-        driveTest.preview(279, 0, 'main', 31.5);
+        driveTest.preview(driveTest.environment.course.station(279), 0, 'main', 31.5);
         driveTest.pump(1);
         const r = driveTest.race;
         r.emit(r.player, 'pickup', '小鱼干');
@@ -248,7 +259,7 @@ export async function checkGuidance(newGame, snapshot) {
           if (id === 'B') {
             const clearance = await p.evaluate(() => {
               driveTest.race.player.used.delete('0:north');
-              driveTest.preview(868.4, -1.224, 'main', 170.4 / 3.6);
+              driveTest.preview(driveTest.environment.course.station(868.4), -1.224, 'main', 170.4 / 3.6);
               let min = Infinity;
               for (let i = 0; i < 88; i += 4) {
                 driveTest.pump(4);
@@ -263,7 +274,7 @@ export async function checkGuidance(newGame, snapshot) {
           }
           await p.evaluate(
             (u) => {
-              driveTest.preview(u, 0, 'main', 31);
+              driveTest.preview(driveTest.environment.course.station(u), 0, 'main', 31);
               driveTest.pump(1);
             },
             id === 'A' ? 350 : id === 'B' ? 931 : 1044
@@ -294,31 +305,27 @@ export async function checkGuidance(newGame, snapshot) {
     if (long) await checkSteering(p, snapshot);
     await p.click('#start');
     if (long) {
-      await driveGate(
-        p,
-        'C-main',
-        [
-          ['', 174],
-          ['', 336],
-        ],
-        snapshot
-      );
+      // Real key holds through the sports-ground S, then commit to one
+      // of the three channels with the same approach speed and heading.
+      const approach = [
+        ['', 14],
+        ['a', 24],
+        ['', 65],
+        ['d', 37],
+        ['', 62],
+        ['a', 24],
+        ['', 134],
+      ];
+      await driveGate(p, 'C-main', [...approach, ['', 153]], snapshot);
       await driveGate(
         p,
         'C-bamboo',
-        [
-          ['', 174],
-          ['', 245],
-          ['a', 24],
-          ['', 37],
-          ['d', 17],
-          ['', 23],
-        ],
+        [...approach, ['', 65], ['a', 24], ['', 37], ['d', 17], ['', 23]],
         snapshot
       );
       const lake = [
-        ['', 174],
-        ['', 218],
+        ...approach,
+        ['', 40],
         ['a', 24],
         ['', 28],
         ['a', 44],

@@ -1,5 +1,5 @@
 import { angle, blend, limit } from '../course.js';
-import { cap } from '../config.js';
+import { cap, kartSize } from '../config.js';
 const approach = (a, b, delta) => (Math.abs(a - b) <= delta + 1e-10 ? b : a + Math.sign(b - a) * delta);
 function nextAxis(x, target, full, center) {
   const reverse = x * target < 0;
@@ -90,10 +90,14 @@ export function safeSpeed(c, p, look, choice) {
     max = Math.max(max, Math.abs(angle(prev - y)) / 4);
     prev = y;
   }
-  for (let s = cap; s > 12; s -= 1) if (curvature(p.driver, s, p.slip, p.surface.grip) >= max * 1.04) return s;
+  for (let s = cap; s > 12; s -= 1)
+    if (curvature(p.driver, s, p.slip, p.surface.grip) >= max * 1.04) return s;
   return 12;
 }
-export const extent = (yaw) => 0.6 * Math.abs(Math.cos(yaw)) + 0.94 * Math.abs(Math.sin(yaw));
+// The drift allowance scales with the car. Wall contact and steering
+// prediction must agree on the space left beside each shoulder.
+export const extent = (yaw) =>
+  kartSize.halfWidth * Math.abs(Math.cos(yaw)) + kartSize.driftMargin * Math.abs(Math.sin(yaw));
 export function riskScale(t, T) {
   const r = limit(1 - t / T, 0, 1);
   return r * (2 - r);
@@ -140,7 +144,12 @@ export function assist(c, p, k, curv) {
   if (side) {
     p.lastAvoid = avoid;
     p.fade = 12;
-  } else if (p.fade > 0) avoid = (p.lastAvoid * --p.fade) / 12;
+  } else if (p.fade > 0) {
+    avoid = (p.lastAvoid * --p.fade) / 12;
+    // After contact the wall has already turned the kart inward. Dampen
+    // only the residual assist away from that same edge, never live input.
+    if (avoid * p.wallSide < 0) avoid *= 0.18;
+  }
   let result =
     (avoid && Math.sign(avoid) !== Math.sign(follow)) || Math.abs(avoid) > Math.abs(follow) ? avoid : follow;
   if (result * p.driverSteer < 0)

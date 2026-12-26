@@ -1,5 +1,5 @@
 import * as T from 'three';
-import { drivers } from './config.js';
+import { drivers, kartSize } from './config.js';
 import { angle, limit, decay, randomSource } from './course.js';
 import { ghostAt } from './replay.js';
 import { airTime, grade } from './sim/flight.js';
@@ -9,6 +9,40 @@ import { kart } from './art/kart.js';
 import { racetrack } from './art/track.js';
 import { petals, pickups, sparks } from './art/effects.js';
 import { group, decal, canvasMap, stamps, disposeTree, TAU } from './art/primitives.js';
+
+// The flight simulation keeps the lake route until touchdown. Under most
+// of the jump the actual receiver is the timber float, 1.5 m lower.
+function roadPose(c, p) {
+  const s = p.surface || p;
+  const flying = p.air || p.state & 4;
+  let ground = s.height,
+    slope = 0,
+    trim = 0;
+  if (p.seg === 'lake' && p.u >= c.lip) {
+    if (p.u < c.lip + 37 || Math.abs(p.d) > s.half || p.y < s.height - 0.04) ground = 0;
+    else {
+      trim = 0.038;
+      if (p.u > c.anchor) slope = -1.5 / (c.segments.lake.length - c.anchor);
+    }
+  } else if (p.seg !== 'main' && p.seg !== 'lake') {
+    trim = 0.012;
+  } else {
+    if (p.seg === 'lake') trim = 0.012;
+    const b =
+      p.ramp ||
+      c.pads.find(
+        (b) => b.seg === p.seg && Math.abs(p.u - b.u) <= b.length / 2 && Math.abs(p.d - b.d) <= b.width / 2
+      );
+    if (b) {
+      slope = b.height / b.length;
+      ground = b.height * (0.5 + (p.u - b.u) / b.length);
+      trim = 0.064;
+    }
+  }
+  const clearance = flying || p.descent ? Math.max(0, p.y - ground) : 0;
+  const pitch = flying ? 0 : -Math.atan(slope) * Math.cos((p.bodyYaw ?? p.yaw) - s.yaw);
+  return { clearance, pitch, y: ground + clearance + trim + 0.019 };
+}
 
 function gridSquare(scene) {
   const plinth = group(scene, -17.33, 0, 134.5, -0.155);
@@ -196,7 +230,7 @@ export function createView(canvas, map, courses, initialQuality) {
     lastBest = null;
     road.grid.visible = race.mode === 'cup';
     ghost = null;
-    for (const car of racers) car.root.scale.setScalar(course.raceScale);
+    for (const car of racers) car.root.scale.setScalar(course.kartScale);
 
     drawPickups = pickups(stage, race);
     drawSparks = sparks(stage, course);
@@ -249,11 +283,14 @@ export function createView(canvas, map, courses, initialQuality) {
       t = Math.max(0, race.tick),
       mode = cameraMode,
       portrait = camera.aspect < 0.94;
+    const dropping = k.air?.kind === 'lake' && k.y < 1.5;
+    road.showUpper(k.seg === 'lower' ? 0 : dropping ? limit((k.y - 1.12) / 0.38, 0, 1) : 1, k.seg === 'lake');
     const pre = limit((race.countdown - 0.35) / 2.65, 0, 1);
-    const distance = ([6.08, 9.1, 3.5][mode] + pre * 2.35 + (portrait ? 0.94 : 0)) * 0.72;
+    const distance = ([6.08, 9.1, 3.5][mode] + pre * 2.35 + (portrait ? 0.94 : 0)) * course.raceScale;
     const reverse = Math.cos(k.surface.yaw - k.moveYaw) < 0;
     const look = course.ahead(k, limit(k.speed * 0.3, 6, 15) * (reverse ? -1 : 1));
-    const desired = k.moveYaw + angle(k.bodyYaw - k.moveYaw) * (k.speed < 1.39 ? 1 : k.drift.dir ? 0.15 : 0.25);
+    const desired =
+      k.moveYaw + angle(k.bodyYaw - k.moveYaw) * (k.speed < 1.39 ? 1 : k.drift.dir ? 0.15 : 0.25);
     const aim =
       desired +
       (k.speed < 1.39 ? 0 : limit(angle(look.yaw + (reverse ? Math.PI : 0) - desired), -0.10472, 0.10472));
@@ -269,7 +306,8 @@ export function createView(canvas, map, courses, initialQuality) {
     camera.fov = frameNo && dt ? decay(camera.fov, fov, zoom ? 18 : 9, dt) : fov;
     camera.clearViewOffset();
     const gantry = k.seg === 'main' && Math.min(k.u, course.length - k.u) < 15;
-    const rise = ([3.03, 5.45, 0.99][mode] + pre * 1.31 - (gantry && mode === 1 ? 1.62 : 0)) * 0.72;
+    const rise =
+      ([3.03, 5.45, 0.99][mode] + pre * 1.31 - (gantry && mode === 1 ? 1.62 : 0)) * course.raceScale;
     const focus = k.rescue > 108 ? k.splash : k;
     eye.set(focus.x, k.y + 0.52, focus.z);
     camera.position.set(focus.x - sx * distance - sz * side, k.y + rise, focus.z - sz * distance + sx * side);
@@ -283,7 +321,7 @@ export function createView(canvas, map, courses, initialQuality) {
         !o.node.visible ||
         o.radius > 42 ||
         (o.x - k.x) ** 2 + (o.z - k.z) ** 2 > (o.radius + total) ** 2 ||
-        o.node.material === road.glow
+        o.node.userData.cameraPass
       )
         continue;
       const hit = ray.intersectObject(o.node, false)[0];
@@ -296,7 +334,6 @@ export function createView(canvas, map, courses, initialQuality) {
     camera.lookAt(focus.x + sx * ahead, k.y + (mode === 2 ? 0.52 : 0.32), focus.z + sz * ahead);
     if (portrait) camera.setViewOffset(width, height, 0, height * 0.042, width, height);
     sunCenter.set(k.x + sx * 11, 0, k.z + sz * 11);
-    road.glow.opacity = k.seg === 'lower' ? 0.08 : 0.52;
     for (let i = 0; i < racers.length; i++) {
       const car = racers[i],
         p = race.grid[i],
@@ -309,19 +346,24 @@ export function createView(canvas, map, courses, initialQuality) {
           Math.hypot(p.x - camera.position.x, p.z - camera.position.z) > 1.4);
       if (!car.root.visible) continue;
       const spot = p.rescue > 108 ? p.splash : p;
-      car.root.position.set(spot.x, p.y + 0.019, spot.z);
+      const pose = roadPose(course, p);
+      car.root.position.set(spot.x, p.rescue ? p.y + 0.019 : pose.y, spot.z);
       car.root.rotation.y = p.bodyYaw;
       const a = p.air;
       const end = a && a.kind !== 'hop' ? airTime(a, a.kind === 'lake' ? 1.5 : 0) : 1;
       const f = a ? limit((t - a.start) / 120 / end, 0, 1) : 0;
       const trick =
-        a && !a.cancel && a.trick != null ? grade(a.trick - a.tick, a.center, end * 120 - a.trick + a.tick) : 0;
+        a && !a.cancel && a.trick != null
+          ? grade(a.trick - a.tick, a.center, end * 120 - a.trick + a.tick)
+          : 0;
       const spin = trick === 3 ? TAU * f * f * (3 - 2 * f) : 0;
       const tilt = trick === 2 ? Math.sin(Math.PI * f) * 0.36 : 0;
       const age = t - p.landed;
       car.update(
         {
           ...p,
+          clearance: pose.clearance,
+          pitch: pose.pitch,
           shield: p.shield - t,
           wave: Math.max(0, (p.wave - t) / 81),
           landing: age < 28 ? (28 - age) / 120 : 0,
@@ -332,7 +374,7 @@ export function createView(canvas, map, courses, initialQuality) {
         race.ended && p.human
       );
       car.suspension.rotation.set(
-        p.id === 1 ? spin - tilt : 0,
+        pose.pitch + (p.id === 1 ? spin - tilt : 0),
         p.id === 0 ? spin : tilt,
         p.id >= 2 ? spin : tilt
       );
@@ -347,8 +389,13 @@ export function createView(canvas, map, courses, initialQuality) {
       const pts = [];
       for (let i = 0; i <= 32; i++) {
         const u = i / 32,
-          a = course.surface('lake', course.lip + u * pred.f, pred.d * u);
-        pts.push(new T.Vector3(a.x, 1.64 + 7.29 * u * (1 - u), a.z));
+          t = pred.elapsed + (pred.duration - pred.elapsed) * u,
+          a = course.surface(
+            pred.layer === 'lake' ? 'lake' : 'lower',
+            course.lip + pred.from + u * (pred.f - pred.from),
+            pred.startD + (pred.d - pred.startD) * u
+          );
+        pts.push(new T.Vector3(a.x, 1.64 + pred.v * t - 9 * t * t, a.z));
       }
       arc.geometry.dispose();
       arc.geometry = new T.BufferGeometry().setFromPoints(pts);
@@ -362,7 +409,7 @@ export function createView(canvas, map, courses, initialQuality) {
       lastBest = race.ghost;
       const id = race.reference.driver;
       ghost = kart(stage, drivers[id] || drivers[0], id + 1, false);
-      ghost.root.scale.setScalar(course.raceScale);
+      ghost.root.scale.setScalar(course.kartScale);
       ghost.root.traverse((node) => {
         if (!node.isMesh) return;
         node.material.transparent = true;
@@ -374,11 +421,20 @@ export function createView(canvas, map, courses, initialQuality) {
     if (ghost) {
       const frame = ghostAt(lastBest, race.elapsed, course);
       const gap = frame && Math.hypot(k.x - frame.x, k.z - frame.z);
-      ghost.root.visible = !!frame && gap < 116 && gap > 0.9;
+      ghost.root.visible = !!frame && gap < 116 && gap > 1.25 * course.kartScale;
       if (ghost.root.visible) {
-        ghost.root.position.set(frame.x, frame.y + 0.022, frame.z);
+        const pose = roadPose(course, frame);
+        ghost.root.position.set(frame.x, pose.y + 0.003, frame.z);
         ghost.root.rotation.y = frame.yaw;
-        ghost.update({ wheel: frame.s / 0.235, energy: { left: frame.state & 128 } }, timer);
+        ghost.update(
+          {
+            ghost: true,
+            pitch: pose.pitch,
+            wheel: frame.s / (course.kartScale * kartSize.tireRadius),
+            energy: { left: frame.state & 128 },
+          },
+          timer
+        );
       }
     }
     drawPickups(elapsed);
@@ -393,6 +449,7 @@ export function createView(canvas, map, courses, initialQuality) {
     cull(sunCenter.x, sunCenter.z);
     art.time.value = timer;
     art.time.quality = quality;
+    if (quality && !race?.options.reduced) art.wind.value += dt;
     sky.update(camera, timer, sunCenter, quality);
     driftLeaves(sunCenter, timer);
     road.update(timer, menu ? 0 : race.countdown);
@@ -409,7 +466,7 @@ export function createView(canvas, map, courses, initialQuality) {
       cameraMode = (cameraMode + 1) % 3;
       return cameraMode;
     },
-    environment: () => ({ course, campus: art.root, track: road.root, camera }),
+    environment: () => ({ course, campus: art.root, track: road.root, camera, racers, ghost }),
     warm() {
       // Submit a tiny draw for dormant effects before GO. Compiling alone can
       // leave the driver to build pipelines on the first boost or shield.

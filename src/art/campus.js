@@ -1,8 +1,16 @@
+import { campusDrawing } from '../cartography.js';
+import { glassHighlights } from './glazing.js';
+import { weatherCampus, roofDetails } from './finishes.js';
+import { frontage } from './frontages.js';
+import { diningRoof } from './academic.js';
+import { campusPlanting, pathTest } from './planting.js';
+import { gardens } from './gardens.js';
+import { understory } from './understory.js';
 import { walks } from './walkways.js';
 import { gardenLight } from './lightmaps.js';
 import { streets } from './streets.js';
 import { waterside } from './east.js';
-import { anchors } from './heritage.js';
+import { anchors, campusPaths, fromAxis, inPlot, sportPlots } from '../campus-plan.js';
 import * as T from 'three';
 import { garden } from './grove.js';
 import { group, mesh, block, paint, TAU, polygon, stamps, bakeSolids } from './primitives.js';
@@ -95,33 +103,51 @@ function classroom(parent, poly, height, skin, rand) {
   if (w < 6 || d < 6 || d > 32) return;
   const g = group(parent, a * c + b * s, height, b * c - a * s, yaw);
   block(g, 0xffe7c1, 0, -0.38, 0, w + 0.54, 0.45, d + 0.54);
-  if (tiled) {
-    const rise = Math.min(d * 0.21, 4.2),
-      cover = Math.hypot(d / 2 + 0.5, rise);
-    for (const side of [-1, 1]) {
-      block(g, 0x2e695e, 0, rise * 0.5, side * (d / 4 + 0.25), w + 0.99, 0.32, cover).rotation.x =
-        side * Math.atan2(rise, d / 2 + 0.5);
-    }
-    block(g, 0x508980, 0, rise, 0, w + 1.48, 0.36, 0.52);
-  } else block(g, 0xbdada1, 0, 0.09, 0, w + 0.78, 0.39, d + 0.78);
+  roofDetails(g, w, d, tiled, rand);
 }
+
+// Approximate storeys and facing materials for prominent skyline blocks.
+const buildingStyle = {
+  144: [8, 3],
+  152: [5, 1],
+  159: [4, 0],
+  182: [4, 0],
+  193: [5, 2],
+  198: [5, 0],
+  245: [7, 2],
+  246: [8, 2],
+  247: [8, 2],
+  244: [8, 3],
+  278: [2, 2],
+  279: [1, 1],
+  199: [5, 0],
+  201: [6, 3],
+  248: [12, 0],
+  250: [12, 0],
+  253: [11, 0],
+  263: [10, 0],
+  287: [6, 2],
+  289: [6, 2],
+  291: [6, 2],
+};
 
 export function campus(scene, data, course, alternate) {
   const root = group(scene);
-  const buildingsRand = randomSource(3309);
   const rand = randomSource(455102);
   const distanceA = buildIndex(course),
     distanceB = alternate ? buildIndex(alternate) : distanceA;
   const within = (x, z) => Math.min(distanceA(x, z), distanceB(x, z));
   const { add, finish } = stamps(root);
   const low = course.index === 0;
-  const near = (x, z) => x > -330 && x < (low ? 270 : 720) && z > -452 && z < 426;
-  const time = { value: 0 };
+  const near = (x, z) => x > -920 && x < 810 && z > -700 && z < 705;
+  const time = { value: 0 },
+    wind = { value: 0 };
   const lawn = mesh(root, new T.PlaneGeometry(2100, 2100), grassMaterial(), 80, -0.117, 0);
   lawn.rotation.x = -Math.PI / 2;
   lawn.receiveShadow = true;
   const lakePaint = waterMaterial(time);
-  for (const poly of data.water) {
+  for (const [i, poly] of data.water.entries()) {
+    if (i === 3) continue; // The octagonal fountain has a raised basin.
     if (poly.some(([x, z]) => x > 416 && x < 541 && z > 111 && z < 179)) waterside(root, poly, time);
     else polygon(root, poly, -0.066, lakePaint).receiveShadow = true;
     for (let i = 1; i < poly.length; i++) {
@@ -132,37 +158,59 @@ export function campus(scene, data, course, alternate) {
       add('box', 0xc1ac84, (x + u) / 2, -0.03, (z + v) / 2, 0.77, 0.32, gap + 0.3, Math.atan2(u - x, v - z));
     }
   }
-  const walkingMat = walks(root, data, near);
+  const paths = campusPaths(data);
+  const walkingMat = walks(root, paths, near);
   // Lawn and stadium markings. Keep the texture in world coordinates across adjoining fields.
-  const turf = lawn.material.map.clone();
-  turf.repeat.set(1 / 14, 1 / 14);
-  const fieldMaterials = [paint(turf, 0, { color: 0xf7ffc1 }), paint(turf, 0, { color: 0xc0ebc2 })];
+  const fieldMaterials = [0.92, 1.04].map((tone) => {
+    const grass = lawn.material.clone();
+    grass.color.setRGB(0.72 * tone, 2.06 * tone, 0.87 * tone);
+    return grass;
+  });
   for (const [j, p] of data.greenAndSport.entries()) {
     if (!p.length || !near(...p[0])) continue;
     const surf = polygon(root, p, -0.103, fieldMaterials[j % 3 ? 0 : 1]);
     surf.receiveShadow = true;
   }
-  const facades = [0, 1, 2, 3].map((n) => paint(facadeMap(n), 0, { side: T.DoubleSide }));
-  const reserved = Object.values(data.landmarks)
-    .filter((p) => p[0]?.length)
-    .map((p) => p[0]);
+  const facades = [0, 1, 2, 3].map((n) =>
+    glassHighlights(paint(facadeMap(n), 0, { side: T.DoubleSide }), true)
+  );
   for (const [id, pts] of data.buildings.entries()) {
     if (anchors[id]) continue;
     const [x, z] = pts[0];
-    if (x < -135 && x > -268 && z < -38 && z > -179) continue;
-    if (!near(x, z) || pts.length < 4 || reserved.some(([a, b]) => pts.some(([u, v]) => a === u && b === v)))
-      continue;
+    if (!near(x, z) || pts.length < 4) continue;
     const size = Math.abs(T.ShapeUtils.area(pts.map(([x, z]) => new T.Vector2(x, z))));
     if (size < 34) continue;
-    const historic = Math.abs(x) < 140 && z < 280;
+    // A per-footprint seed keeps neighbouring buildings stable when a hall is replaced.
+    const buildingsRand = randomSource(3309 + id * 33377);
+    const historic = Math.abs(x) < 150 && z > -291 && z < 280;
     const floor = (historic ? 2 : 3) + Math.floor(buildingsRand() * (historic ? 2 : 4));
     const kind = historic ? (buildingsRand() > 0.76 ? 1 : 0) : Math.floor(buildingsRand() * 4);
-    classroom(root, pts, floor * 3.88, facades[kind], buildingsRand);
+    const profile = buildingStyle[id];
+    const height = (profile?.[0] ?? floor) * 3.88;
+    classroom(root, pts, height, facades[profile?.[1] ?? kind], buildingsRand);
+    frontage(root, pts, height - 0.3, id, within);
+    if (id === 199) diningRoof(root, pts, height - 0.31);
   }
-  landmarks(root);
+  landmarks(root, facades);
+  gardens(root, lakePaint);
   const isWater = (x, z) => data.water.some((poly) => inside(poly, x, z));
   const inBuilding = (x, z) => data.buildings.some((poly) => inside(poly, x, z));
-  const clear = (x, z) => !isWater(x, z) && !inBuilding(x, z);
+  const onPath = pathTest(paths);
+  const clear = (x, z) => {
+    if (x > 82 && x < 91 && z > -227 && z < -217) return false; // First Teaching Building entrance.
+    if (onPath(x, z) || isWater(x, z) || inBuilding(x, z) || sportPlots.some((p) => inPlot(x, z, p, 0.9)))
+      return false;
+    const [u, v] = fromAxis(x, z);
+    if (Math.abs(u) < 17 && v < -217 && v > -285) return false;
+    if (Math.abs(u) < 15 && v < -419) return false;
+    if (Math.abs(u) < 15 && v > 157 && v < 208) return false;
+    if (Math.abs(u) < 14 && (Math.abs(v + 69) < 10 || Math.abs(v - 47.5) < 9)) return false;
+    if (u < -153 && u > -252 && Math.abs(v) < 55) return false;
+    if (u > -155 && u < -105 && v > 2 && v < 35) return false;
+    if (x > 254 && x < 285 && z > 133 && z < 162) return false;
+    if (x > 429 && x < 471 && z > 253 && z < 284) return false;
+    return true;
+  };
   const sightlines = [course, alternate]
     .filter(Boolean)
     .flatMap((c) => [
@@ -173,9 +221,10 @@ export function campus(scene, data, course, alternate) {
     ]);
   const trees = garden(
     root,
-    add,
     within,
-    (x, z) => clear(x, z) && !sightlines.some((a) => (a.x - x) ** 2 + (a.z - z) ** 2 < 13 ** 2)
+    (x, z) => clear(x, z) && !sightlines.some((a) => (a.x - x) ** 2 + (a.z - z) ** 2 < 13 ** 2),
+    wind,
+    [course, alternate]
   );
   // South of the hall: paired royal palms and the pink canopy above the approach.
   for (const e of [-1, 1]) {
@@ -190,23 +239,16 @@ export function campus(scene, data, course, alternate) {
       trees.addRow(6.9 - z * 0.19 + e * 6.8, z, 11.4 + rand() * 2.3, -e * 1.55, true);
     }
   }
-  for (let j = 0; j < 6; j++) {
-    const x = -31 + (j - 2.5) * 4.05,
-      rise = 17.8 + rand() * 2;
-    if (j === 1 || j === 4) trees.palm(x, 203 + 0.155 * (x + 31), rise);
-  }
-  // Yixian is two avenues either side of a long series of lawns. Leave openings at
-  // the east/west paths, the pavilion, the two flagpoles and both ends of the hall.
-  function crossPath(z) {
-    return [-260, -209, -158, -121, -61, -34, 24, 70, 112, 167].some((q) => Math.abs(q - z) < 3.42);
-  }
+  // Keep the inner palms beside the apse rather than through its roof.
+  for (const x of [-41.8, -16.6]) trees.palm(x, 203 + 0.155 * (x + 31), 17.8 + rand() * 2);
+  // Both arms of Yixian have a line of trees on either side. The
+  // shared path test keeps the cross streets and entrances open.
   for (const lane of [-1, 1]) {
     for (const e of [-1, 1]) {
       for (let j = 0; j < 39; j++) {
         const z = -283 + 11.83 * j + (e === -1 ? 2.4 : 0) + rand() * 2.45;
         const center = lane === -1 ? -10.69 - z * 0.2 : 35.13 - z * 0.205;
         const x = center + e * (5.62 + rand() * 0.79);
-        if (crossPath(z)) continue;
         if (z > 111 && z < 185 && e === -lane) continue;
         if ((Math.abs(z + 35) < 13 || Math.abs(z - 47) < 11) && e === -lane) continue;
         if (z > 149 && z < 186) continue;
@@ -214,13 +256,6 @@ export function campus(scene, data, course, alternate) {
       }
     }
   }
-  // Preserve the dense arch of foliage on both arms without planting on a cross street.
-  for (let j = 0; j < 11; j++)
-    for (const side of [-1, 1]) {
-      const z = -228 + 36 * j;
-      const x = 2.9 - z * 0.199 + side * (10.4 + rand() * 4.8);
-      if (z < -63 && rand() > 0.55) trees.addRow(x, z, 14 + rand() * 3, -side * 1.5);
-    }
   for (let n = 0; n < 8; n++)
     for (const e of [-1, 1]) {
       const z = 119.5 + n * 9.85,
@@ -228,38 +263,28 @@ export function campus(scene, data, course, alternate) {
       trees.addRow(x, z, 12.3 + rand() * 2.5, e * 1.48);
     }
   // Campus buildings are revealed through gaps, not screened by a continuous hedge.
-  for (let s = 157; s < course.length; s += 10.74)
+  for (let s = 157; s < course.surveyLength; s += 10.74)
     for (const side of [-1, 1]) {
       if (s > (low ? 546 : 1800) && s < (low ? 973 : 2054)) continue;
-      const { x, z, yaw } = course.sample(s + rand() * 2.6, side * (5.25 + rand() * 1.77));
+      const { x, z, yaw } = course.sample(course.station(s) + rand() * 2.6, side * (5.25 + rand() * 1.77));
       if (!low && s > 755 && s < 956 && side === -1 && s < 859) continue;
       if (!low && s > 949 && s < 1359 && side === -1 && (s < 1015 || s > 1274 || rand() < 0.86)) continue;
       if (!low && s > 1612 && s < 1766 && side === 1) continue;
       if (z > 188 && z < 264 && x > -54 && x < -9) continue;
       if (x > 104 && x < 146 && z > 23 && z < 77) continue;
       if (x < -112 && x > -150 && z > 94 && z < 123) continue;
+      if (x > 430 && x < 467 && z > 188 && z < 268) continue;
       if (x > 508 && x < 541 && z > 195 && z < 240) continue;
       if (x > 540 && x < 572 && z > 112 && z < 192 && side > 0 && Math.abs(x - 552) < 7) continue;
       if (rand() < 0.07) continue;
-      trees.addRow(x, z, 10.86 + rand() * 4.9, yaw + side * 1.571 + rand() * 0.4, z > 191 && z < 280 && x < 63);
+      trees.addRow(
+        x,
+        z,
+        10.86 + rand() * 4.9,
+        yaw + side * 1.571 + rand() * 0.4,
+        z > 191 && z < 280 && x < 63
+      );
     }
-  // Add distant masses only in front of the horizon. Use identical seed placement
-  // in both layouts for the historic buildings and the main lawn.
-  const distant = randomSource(1819);
-  for (let j = 0; j < 545; j++) {
-    const x = -254 + distant() * 952,
-      z = -358 + distant() * 725;
-    if (!near(x, z) || within(x, z) < 14 || (!low && x > 184 && x < 564 && z > 74 && z < 278)) continue;
-    if (z < 257 && z > -288 && Math.abs(x + 0.198 * z - 10) < 48) continue;
-    if (x > 204 && z > 63 && z < 307) continue;
-    if (x > 101 && x < 150 && z > 27 && z < 85) continue;
-    if (x > 88 && x < 197 && z > -136 && z < 46) continue;
-    if (x < -101 && x > -263 && z > -158 && z < 4) continue;
-    if (x > -202 && x < 177 && z < -5 && z > -106) continue;
-    if (x > 185 && z < 0 && low) continue;
-    if (trees.valid(x, z, 12, 9.6))
-      trees.banyan(x, z, 11.7 + distant() * 6.4, distant() * TAU, distant() < 0.04, false);
-  }
   for (const [x, z] of [
     [-36, -18],
     [-27, -62],
@@ -356,18 +381,25 @@ export function campus(scene, data, course, alternate) {
   ]) {
     if (trees.valid(x, z, 6.6, 5.54)) trees.banyan(x, z, 10.9 + rand() * 3.36, rand() * TAU, false, false);
   }
-  // Reserve the paved area around the old octagonal hall and keep its central sightline.
-  streets(root, course, within, (x, z) => trees.valid(x, z, 3.89, 0.98), add);
+  campusPlanting(trees, within, clear);
+  understory(root, course, alternate, trees.trees, within, clear, data.water[4]);
+  if (typeof __TEST_BUILD__ !== 'undefined' && __TEST_BUILD__) root.userData.treeBases = trees.trees;
+  streets(root, course, within, (x, z) => trees.valid(x, z, 3.89, 0.98), add, campusDrawing(data, paths));
   trees.finish();
   finish();
-  bakeSolids(root, 76);
+  weatherCampus(bakeSolids(root, 76));
   root.traverse((obj) => {
-    if (obj.isMesh && obj.material.map && obj.material.isMeshLambertMaterial && !obj.userData.foliage)
+    if (
+      obj.isMesh &&
+      obj.material.map &&
+      (obj.material.isMeshLambertMaterial || obj.material.isMeshPhongMaterial) &&
+      !obj.userData.foliage
+    )
       obj.receiveShadow = true;
   });
   const light = gardenLight(data, trees.trees);
   light.use(lawn.material);
   light.use(walkingMat);
   fieldMaterials.forEach(light.use);
-  return { root, time, light };
+  return { root, time, light, wind };
 }

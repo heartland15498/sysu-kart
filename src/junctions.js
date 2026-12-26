@@ -55,7 +55,7 @@ export function guidePoint(course, j, l, u) {
     else if (u <= l.gate) d = -0.9 - 0.2 * (u - j.start);
   } else if (j.id === 'A' && l.id === 'main') {
     // Leave the full pad clear, then ease left into the main opening.
-    const t = Math.max(0, Math.min(1, (u - 357) / 8));
+    const t = Math.max(0, Math.min(1, (u - (j.start - 9)) / 8));
     d = 0.48 + (d - 0.48) * t * t * (3 - 2 * t);
   }
   if (l.id === 'main' && u > l.gate) d *= Math.max(0, 1 - (u - l.gate) / 9);

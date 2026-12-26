@@ -2,49 +2,108 @@
 // fork across the walk. Smoothed bark, leaf sprays and ground shade are generated
 // locally rather than loading photography or meshes from the network.
 import * as T from 'three';
+import { repeatPhoto, cutout } from './textures.js';
 import { canvasMap, TAU, vector } from './primitives.js';
 import { randomSource } from '../course.js';
 
 function sprays(shape) {
   const rng = randomSource(728 + shape * 17);
-  const tex = canvasMap(512, 512, (g) => {
-    g.translate(256, 256);
-    function leaf(x, y, r, a, tone) {
+  const blossoms = shape === 2;
+  const flowers = randomSource(4785);
+  const broadleaf = cutout('leaf', !blossoms);
+  const compound = cutout('pinnate', true);
+  const swatches = [
+    [0, 0.01, 0.146, 0.487],
+    [0.151, 0.008, 0.171, 0.415],
+    [0.356, 0.018, 0.131, 0.406],
+    [0.505, 0.005, 0.15, 0.414],
+    [0.676, 0.011, 0.143, 0.43],
+  ];
+  // Individual leaves turn outwards along a forked branch. The whole
+  // cluster is baked once, with visible gaps between side branches.
+  const tex = canvasMap(768, 768, (g) => {
+    g.translate(384, 393);
+    const drawLeaf = (x, y, r, a) => {
+      const [u, v, w, h] = swatches[Math.floor(rng() * swatches.length)];
       g.save();
       g.translate(x, y);
       g.rotate(a);
-      g.fillStyle = 'rgb(' + [tone, tone, Math.round(tone * 0.95)] + ')';
+      g.drawImage(broadleaf, u * 512, v * 512, w * 512, h * 512, -0.56 * r, -r * 1.98, r * 1.12, r * 2.16);
+      g.restore();
+    };
+    const count = shape ? 32 : 18;
+    for (let j = 0; j < count; j++) {
+      const a = j * 2.39996 + rng() * 0.47;
+      const length = 142 + (shape ? 168 : 179) * Math.sqrt(rng());
+      g.save();
+      g.rotate(a);
+      g.scale(0.98, 1.02);
+      g.strokeStyle = 'rgba(81,71,54,.93)';
+      g.lineWidth = 2.15;
       g.beginPath();
-      g.moveTo(-r, 0);
-      g.bezierCurveTo(-r * 0.45, -r * 0.65, r * 0.39, -r * 0.5, r, 0);
-      g.bezierCurveTo(r * 0.6, r * 0.45, -r * 0.3, r * 0.57, -r, 0);
-      g.fill();
+      g.moveTo(0, 0);
+      g.quadraticCurveTo(-28, -length * 0.45, 0, -length);
+      g.stroke();
+      if (!shape && j % 3 === 1) {
+        g.save();
+        g.translate(-8, -length * 0.46);
+        g.rotate(-Math.PI / 2);
+        g.drawImage(compound, 3, 1, 758, 357, 0, -82, length * 0.87, 164);
+        g.restore();
+      }
+      for (let k = 1; k <= 6; k++) {
+        const t = k / 6,
+          side = k % 2 ? 1 : -1;
+        const x0 = -50 * t * (1 - t),
+          y0 = -length * t;
+        const spread = (59 + rng() * 54) * (1 - t * 0.42);
+        g.strokeStyle = '#918867';
+        g.lineWidth = 1.53;
+        g.beginPath();
+        g.moveTo(x0, y0);
+        g.lineTo(x0 + side * spread, y0 - 31);
+        g.stroke();
+        for (let m = 0; m < (shape ? 10 : 8); m++) {
+          const r = rng(),
+            x = x0 + side * spread * r + (rng() - 0.5) * 23,
+            y = y0 - 31 * r + (rng() - 0.5) * 26;
+          drawLeaf(x, y, 10.7 + rng() * 13.9, side * (rng() * 2.74 - 0.94));
+        }
+        if (blossoms && k > 2) {
+          // Clusters at the outer tips of the twigs leave the green inner
+          // leaves visible through the pink crown beside Swasey Hall.
+          for (let i = 0; i < 7; i++) {
+            const a = i * 2.4 + j,
+              u = 21 * Math.sqrt(flowers()),
+              radius = 5 + flowers() * 7;
+            g.save();
+            g.translate(x0 + side * spread + Math.cos(a) * u, y0 - 33 + Math.sin(a) * u);
+            g.rotate(a);
+            g.fillStyle = ['#fbaac2', '#ffd6de', '#e281a4', '#ffbdc3'][i % 4];
+            for (let n = 0; n < 5; n++) {
+              g.rotate(TAU / 5);
+              g.beginPath();
+              g.ellipse(0, radius * 0.48, radius * 0.31, radius * 0.61, 0, 0, TAU);
+              g.fill();
+            }
+            g.fillStyle = '#ffc779';
+            g.beginPath();
+            g.arc(0, 0, radius * 0.17, 0, TAU);
+            g.fill();
+            g.restore();
+          }
+        }
+      }
       g.restore();
     }
-    for (let b = 0; b < 56; b++) {
-      const a = b * 2.39996,
-        r = 185 * Math.sqrt(rng());
-      const cx = r * Math.sin(a) * 1.1,
-        cy = r * Math.cos(a) * 0.868;
-      const tone = 120 + rng() * 78 + b * 0.78;
-      g.lineWidth = 1.5;
-      g.strokeStyle = 'rgba(62,58,52,.86)';
-      g.beginPath();
-      g.moveTo(0, 53);
-      g.quadraticCurveTo(cx * 0.7, cy * 0.4 + 53, cx, cy);
-      g.stroke();
-      for (let k = 0; k < 40; k++) {
-        const a0 = rng() * TAU,
-          dl = Math.sqrt(rng()) * 57;
-        leaf(
-          cx + Math.cos(a0) * dl,
-          cy + Math.sin(a0) * dl * 0.72,
-          (shape === 1 ? 11 : 6.1) + rng() * 10,
-          a0 + rng(),
-          Math.min(255, tone + rng() * 37 - 12)
-        );
-      }
-    }
+    // Shade the centre and leave the tips translucent to the sunlight.
+    g.globalCompositeOperation = 'source-atop';
+    const depth = g.createRadialGradient(309 - 384, 491 - 393, 12, 0, 0, 388);
+    depth.addColorStop(0, '#1420219c');
+    depth.addColorStop(0.62, '#2b303426');
+    depth.addColorStop(1, '#fff8c921');
+    g.fillStyle = depth;
+    g.fillRect(-384, -393, 768, 768);
   });
   tex.anisotropy = 2;
   return tex;
@@ -77,7 +136,36 @@ function palmFeather() {
   });
 }
 
-function sheet(parent, distance) {
+// The high camera follows the car over the lip. Scan each takeoff and
+// landing in its own lane's coordinates, including the lower bridge
+// directly below the jump. Reject by bounding box before checking samples.
+function flightPaths(courses) {
+  const paths = [];
+  for (const course of courses.filter(Boolean))
+    for (const pad of course.pads) {
+      if (pad.kind !== 'ramp') continue;
+      const lake = pad.seg === 'lake',
+        landing = lake ? course.anchor + 4 : pad.u + 46;
+      const line = [];
+      for (let s = pad.u - pad.length / 2 - 7; s <= landing; s += 3) line.push(course.surface(pad.seg, s));
+      // Maximum flight heights, high camera and a small wind margin.
+      const x = line.map((p) => p.x),
+        z = line.map((p) => p.z);
+      paths.push({
+        line,
+        height: lake ? 8.58 : 6.94,
+        radius: lake ? 5.58 : 4.2,
+        west: Math.min(...x),
+        east: Math.max(...x),
+        north: Math.min(...z),
+        south: Math.max(...z),
+      });
+    }
+  return paths;
+}
+
+function sheet(parent, distance, wind, courses) {
+  const flights = flightPaths(courses);
   const templates = new Map(),
     batches = new Map();
   const obj = new T.Object3D(),
@@ -97,14 +185,48 @@ function sheet(parent, distance) {
         })
       : id === 'frond'
         ? palmFeather()
-        : sprays(id === 'outer' ? 1 : 0);
+        : sprays(id === 'blossoms' ? 2 : id === 'outer' ? 1 : 0);
     const mat = shade
       ? new T.MeshBasicMaterial({ map, transparent: true, depthWrite: false })
-      : new T.MeshLambertMaterial({ map, alphaTest: 0.43, side: T.DoubleSide, emissive: 0x071206 });
+      : new T.MeshLambertMaterial({
+          map,
+          alphaTest: id === 'frond' ? 0.42 : 0.34,
+          side: T.DoubleSide,
+          emissive: 0x061006,
+        });
+    if (!shade) {
+      mat.alphaToCoverage = true;
+      mat.onBeforeCompile = (shader) => {
+        shader.uniforms.breeze = wind;
+        shader.vertexShader =
+          'uniform float breeze;\n' +
+          shader.vertexShader.replace(
+            '#include <begin_vertex>',
+            `
+          #include <begin_vertex>
+          vec3 branch=instanceMatrix[3].xyz;
+          float phase=.18*branch.x+.29*branch.z+.6*branch.y;
+          float gust=sin(phase-breeze*1.48)+.46*sin(phase*1.5+breeze*2.11);
+          transformed.z+=.006*gust*(.27+abs(position.x)+.5*uv.y);
+          transformed.x+=.0045*uv.y*gust;
+        `
+          );
+        shader.fragmentShader = shader.fragmentShader.replace(
+          '#include <opaque_fragment>',
+          `
+          // Simulate light transmitted through the canopy when looking into it.
+          vec3 sunView = normalize((viewMatrix * vec4(-.62,.64,-.45,0.)).xyz);
+          float glow = pow(max(dot(-normalize(vViewPosition),sunView),0.), 3.2);
+          outgoingLight += diffuseColor.rgb * (.22 + vec3(.88,.68,.21) * glow);
+          #include <opaque_fragment>
+        `
+        );
+      };
+    }
     templates.set(id, mat);
     return mat;
   }
-  function add(id, color, x, y, z, w, h, a, b, c = 0) {
+  function add(id, color, x, y, z, w, h, a, b, c = 0, clearance = 5.22) {
     const key = id + '_' + Math.floor(x / 55) + '_' + Math.floor(z / 55);
     if (!batches.has(key)) batches.set(key, { id, items: [] });
     obj.position.set(x, y, z);
@@ -113,10 +235,27 @@ function sheet(parent, distance) {
     obj.updateMatrix();
     if (id !== 'shade') {
       const e = obj.matrix.elements;
-      const reach = Math.hypot(w, h) * 0.51;
-      const minHeight = y - (Math.abs(e[1]) + Math.abs(e[5])) * 0.5 - 0.14;
-      if (minHeight < 5.22 && distance(x, z) < reach + 4.08) {
-        obj.position.y += 5.22 - minHeight;
+      // A palm frond bows further out of its plane than the leaf sprays.
+      const bow = id === 'frond' ? 1.1 : 0.14;
+      const reach = Math.hypot(w, h) * 0.51 + bow;
+      if (Math.abs(z + 68.5) < reach + 2.5 && Math.abs(x - 2.6) < reach + 5)
+        clearance = Math.max(clearance, 7.43);
+      const minHeight = y - (Math.abs(e[1]) + Math.abs(e[5])) * 0.5 - Math.abs(e[9]) * bow - 0.11;
+      for (const path of flights) {
+        const r = reach + path.radius;
+        if (
+          minHeight >= path.height ||
+          clearance >= path.height ||
+          x < path.west - r ||
+          x > path.east + r ||
+          z < path.north - r ||
+          z > path.south + r
+        )
+          continue;
+        if (path.line.some((p) => (x - p.x) ** 2 + (z - p.z) ** 2 < r * r)) clearance = path.height;
+      }
+      if (minHeight < clearance && distance(x, z) < reach + 4.08) {
+        obj.position.y += clearance - minHeight;
         obj.updateMatrix();
       }
     }
@@ -161,57 +300,6 @@ function sheet(parent, distance) {
   return { add, finish };
 }
 
-function barkMap() {
-  const rand = randomSource(5011);
-  return canvasMap(
-    512,
-    512,
-    (g, w, h) => {
-      g.fillStyle = '#d0ccc0';
-      g.fillRect(0, 0, w, h);
-      for (let i = 0; i < 2000; i++) {
-        const x = rand() * w,
-          y = rand() * h,
-          span = 14 + rand() * 169;
-        g.strokeStyle = i % 2 ? '#60524256' : '#fffbde68';
-        g.lineWidth = 0.42 + rand() * 3.6;
-        g.beginPath();
-        g.moveTo(x, y);
-        g.bezierCurveTo(x - 8, y + span * 0.25, x + 6, y + span * 0.68, x - 4, y + span);
-        g.stroke();
-      }
-      for (let j = 0; j < 105; j++) {
-        const x = rand() * 512,
-          y = rand() * 512,
-          r = 3 + rand() * 13;
-        g.fillStyle = j % 3 ? '#f1f1d698' : '#b3c38580';
-        for (let i = 0; i < 12; i++) {
-          g.beginPath();
-          g.ellipse(
-            x + (rand() - 0.5) * r * 1.7,
-            y + (rand() - 0.5) * r * 2.5,
-            rand() * r * 0.6,
-            rand() * r * 0.8,
-            0,
-            0,
-            TAU
-          );
-          g.fill();
-        }
-      }
-      const im = g.getImageData(0, 0, w, h);
-      for (let i = 0; i < im.data.length; i += 4) {
-        const t = (rand() + rand() - 1) * 61;
-        im.data[i] += t;
-        im.data[i + 1] += t;
-        im.data[i + 2] += t;
-      }
-      g.putImageData(im, 0, 0);
-    },
-    true
-  );
-}
-
 function woodBatch(parent, rng) {
   const batches = new Map(),
     col = new T.Color();
@@ -221,10 +309,23 @@ function woodBatch(parent, rng) {
   const point = new T.Vector3(),
     up = new T.Vector3(0, 1, 0);
   function stem(path, radii, base, n = 7) {
-    const vertices = path.map((p) => vector(...p));
+    let vertices = path.map((p) => vector(...p));
+    if (n === 11 || (n === 5 && path.length === 4 && path[3][1] < 0)) {
+      // Cut back the corners of old trunks and their buttress roots. Keep
+      // the endpoints at their original height and stay inside the hull.
+      const curved = [vertices[0]],
+        widths = [radii[0]];
+      for (let j = 1; j < vertices.length - 1; j++)
+        for (const neighbour of [j - 1, j + 1]) {
+          curved.push(vertices[j].clone().lerp(vertices[neighbour], 0.216));
+          widths.push(0.784 * radii[j] + 0.216 * radii[neighbour]);
+        }
+      vertices = [...curved, vertices[vertices.length - 1]];
+      radii = [...widths, radii[radii.length - 1]];
+    }
     const key = [Math.floor(path[0][0] / 47), Math.floor(path[0][2] / 47)].join('/');
-    if (!batches.has(key)) batches.set(key, { positions: [], colors: [], indices: [], uv: [] });
-    const { positions, colors, indices, uv } = batches.get(key);
+    if (!batches.has(key)) batches.set(key, { positions: [], colors: [], indices: [], uv: [], seams: [] });
+    const { positions, colors, indices, uv, seams } = batches.get(key);
     const first = positions.length / 3;
     const ribs = Array.from({ length: n }, () => 0.86 + rng() * 0.24);
     const start = vertices[0].clone().sub(vertices[1]).normalize();
@@ -235,7 +336,9 @@ function woodBatch(parent, rng) {
       if (j) length += vertices[j - 1].distanceTo(vertices[j]);
       const origin = vertices[j],
         r = radii[j];
-      normal.subVectors(vertices[Math.min(j + 1, vertices.length - 1)], vertices[Math.max(j - 1, 0)]).normalize();
+      normal
+        .subVectors(vertices[Math.min(j + 1, vertices.length - 1)], vertices[Math.max(j - 1, 0)])
+        .normalize();
       perp.crossVectors(normal, basis).normalize();
       basis.crossVectors(perp, normal).normalize();
       for (let k = 0; k < n; k++) {
@@ -246,19 +349,32 @@ function woodBatch(parent, rng) {
           .addScaledVector(basis, Math.cos(a) * d)
           .addScaledVector(perp, Math.sin(a) * d);
         positions.push(point.x, point.y, point.z);
-        uv.push((k / n) * Math.max(0.24, radii[0] * 1.76), length * 0.39);
+        uv.push((k / n) * Math.max(1, Math.round(radii[0] * 3.12)), length * 0.57);
         col
           .set(base)
           .multiplyScalar((1.29 + 0.9 * rng()) * (origin.y < 0.3 ? 0.59 : 1) * (1 + Math.sin(k * 5) * 0.2));
         colors.push(col.r, col.g, col.b);
-        const i = first + j * n + k,
-          next = first + j * n + ((k + 1) % n);
-        if (j) indices.push(i - n, next - n, i, next - n, next, i);
+        const i = first + j * (n + 1) + k,
+          next = i + 1;
+        if (j) indices.push(i - n - 1, next - n - 1, i, next - n - 1, next, i);
       }
+      // Duplicate the first vertex at the end of each ring. Interpolation
+      // across the old wrap seam used to squeeze an entire bark tile onto a strip.
+      const k0 = (first + j * (n + 1)) * 3;
+      seams.push(k0 / 3, k0 / 3 + n);
+      positions.push(positions[k0], positions[k0 + 1], positions[k0 + 2]);
+      colors.push(colors[k0], colors[k0 + 1], colors[k0 + 2]);
+      uv.push(Math.max(1, Math.round(radii[0] * 3.12)), length * 0.57);
     }
   }
   function finish() {
-    const material = new T.MeshLambertMaterial({ vertexColors: true, map: barkMap() });
+    const material = new T.MeshLambertMaterial({
+      vertexColors: true,
+      map: repeatPhoto('bark'),
+      normalMap: repeatPhoto('barkNormal'),
+      normalScale: new T.Vector2(0.69, 0.69),
+    });
+    material.color.setRGB(4.1, 4.64, 6.17);
     for (const b of batches.values()) {
       const geo = new T.BufferGeometry();
       geo.setAttribute('position', new T.Float32BufferAttribute(b.positions, 3));
@@ -266,6 +382,14 @@ function woodBatch(parent, rng) {
       geo.setAttribute('uv', new T.Float32BufferAttribute(b.uv, 2));
       geo.setIndex(b.indices);
       geo.computeVertexNormals();
+      const normals = geo.attributes.normal;
+      for (let j = 0; j < b.seams.length; j += 2) {
+        const i = b.seams[j],
+          k = b.seams[j + 1];
+        normal.fromBufferAttribute(normals, i).add(perp.fromBufferAttribute(normals, k)).normalize();
+        normals.setXYZ(i, normal.x, normal.y, normal.z);
+        normals.setXYZ(k, normal.x, normal.y, normal.z);
+      }
       const o = new T.Mesh(geo, material);
       o.castShadow = o.receiveShadow = true;
       o.userData.wood = true;
@@ -276,16 +400,16 @@ function woodBatch(parent, rng) {
   return { stem, finish };
 }
 
-export function garden(parent, stamp, distance, clear) {
+export function garden(parent, distance, clear, wind, courses = []) {
   const rng = randomSource(190424),
     barkRng = randomSource(1981);
   const wood = woodBatch(parent, barkRng),
-    fans = sheet(parent, distance);
+    fans = sheet(parent, distance, wind, courses);
   const trees = [];
   function ground(x, z, r) {
     fans.add('shade', 0xffffff, x, -0.024, z, r, r * 0.86, 0, -Math.PI / 2);
   }
-  function leafy(x, y, z, r, color, accent, outer, side = 0) {
+  function leafy(x, y, z, r, color, accent, outer, side = 0, blooming = false) {
     const n = outer ? 5 : 3;
     for (let i = 0; i < n; i++) {
       const a = i * 2.3999 + x + y,
@@ -293,9 +417,10 @@ export function garden(parent, stamp, distance, clear) {
         dz = r * Math.cos(a) * 0.34;
       let h = y + (rng() - 0.4) * r * 0.47;
       if (distance(x + dx, z + dz) < 4 + r * 1.26) h = Math.max(5.04 + r * 0.72, h);
+      const flowers = blooming && i % 2 === 1;
       fans.add(
-        'outer',
-        i % 3 === 1 ? accent : color,
+        flowers ? 'blossoms' : 'outer',
+        flowers ? 0xfff6f3 : i % 3 === 1 ? accent : color,
         x + dx,
         h,
         z + dz,
@@ -336,8 +461,8 @@ export function garden(parent, stamp, distance, clear) {
     const crown = bloom
       ? [0x7e5445, 0xa35868, 0xd9889e, 0xffbad1]
       : rng() > 0.48
-        ? [0x2e5d36, 0x507839, 0x75a647, 0xa6c158]
-        : [0x2a543e, 0x387448, 0x6b9c40, 0x96bc49];
+        ? [0x21492f, 0x496a30, 0x81ac50, 0xb3c461]
+        : [0x244a37, 0x306444, 0x669945, 0x99b957];
     const knot = h * (0.24 + rng() * 0.062),
       sway = rng() - 0.5;
     const trunk = [
@@ -369,7 +494,8 @@ export function garden(parent, stamp, distance, clear) {
     const n = near ? 6 : 4;
     for (let k = 0; k < n; k++) {
       const a = growth + 2.39996 * k + (rng() - 0.5) * 0.49,
-        reach = h * (0.28 + 0.18 * rng()) * (z > 108 && z < 186 && Math.abs(x + 0.2 * z - 10) < 32 ? 0.66 : 1);
+        reach =
+          h * (0.28 + 0.18 * rng()) * (z > 108 && z < 186 && Math.abs(x + 0.2 * z - 10) < 32 ? 0.66 : 1);
       const sx = Math.sin(a),
         sz = Math.cos(a);
       const y = h * (0.51 + 0.13 * rng() + k * 0.031);
@@ -383,9 +509,19 @@ export function garden(parent, stamp, distance, clear) {
       const p2 = branch(0.57, Math.max(5.91, y * 0.77), -0.036);
       const p3 = branch(0.88, Math.max(6.09, y * 0.91), 0.054);
       const tip = branch(1, Math.max(6.15, y), 0.115);
-      wood.stem([root, p1, p2, p3, tip], [r * 0.77, r * 0.61, r * 0.42, r * 0.237, 0.045], color, near ? 7 : 5);
+      wood.stem(
+        [root, p1, p2, p3, tip],
+        [r * 0.77, r * 0.61, r * 0.42, r * 0.237, 0.045],
+        color,
+        near ? 7 : 5
+      );
       const other = branch(0.79, Math.max(6.8, y + 1.17), -0.236);
-      wood.stem([p2, branch(0.66, Math.max(y * 0.94, 6.05), -0.14), other], [r * 0.34, r * 0.22, 0.024], color, 5);
+      wood.stem(
+        [p2, branch(0.66, Math.max(y * 0.94, 6.05), -0.14), other],
+        [r * 0.34, r * 0.22, 0.024],
+        color,
+        5
+      );
       if (near) {
         wood.stem(
           [p3, branch(1.085, tip[1] + 0.36, -0.1), branch(1.24, tip[1] + 1.05, -0.14)],
@@ -418,25 +554,94 @@ export function garden(parent, stamp, distance, clear) {
         }
       }
       const rad = h * (near ? 0.224 : 0.298) * (rng() * 0.29 + 0.84);
-      leafy(...tip, rad, crown[1], crown[2], near, k);
-      leafy(...other, rad * 0.93, crown[2], crown[3], false, k);
+      leafy(...tip, rad, crown[1], crown[2], near, k, bloom);
+      leafy(...other, rad * 0.93, crown[2], crown[3], false, k, bloom);
       if (near) leafy(...branch(0.51, Math.max(6.4, y - 0.28), 0.022), rad * 0.78, crown[0], crown[1], false);
-      // Smaller inner clumps give distant trees mass even in silhouette.
-      const size = rad * 0.49;
+      // The dark side of a crown must still let small shafts of sky
+      // through. Two crossing leaf sprays keep the outline irregular.
       if (!near)
-        stamp(
-          'leaf',
-          crown[1],
-          other[0],
-          Math.max(other[1], 6.4 + size * 0.69),
-          other[2],
-          size,
-          size * 0.66,
-          size * 0.91,
-          a
-        );
+        for (let n = 0; n < 2; n++)
+          fans.add(
+            'spray',
+            crown[1],
+            other[0],
+            other[1],
+            other[2],
+            rad * 1.75,
+            rad * 1.33,
+            a + n * 1.55,
+            0.72,
+            n * 0.43,
+            6.47
+          );
     }
-    leafy(x, h * 0.9, z, h * 0.32, crown[2], crown[3], near);
+    leafy(x, h * 0.9, z, h * 0.32, crown[2], crown[3], near, 0, bloom);
+    trees.push([x, z]);
+  }
+  // Keep distant trees inexpensive, including the ones mirrored in the
+  // lake. A short fork carries a layered crown with a broken lower edge.
+  function canopy(x, z, h, rand) {
+    const shades = rand() > 0.49 ? [0x365e37, 0x548443, 0x769d4b] : [0x25563f, 0x3e804c, 0x63994e];
+    const dir = 0.513 * x + 0.303 * z;
+    const co = Math.cos(dir),
+      si = Math.sin(dir);
+    const joint = [x + co * 0.32, h * 0.313, z + si * 0.32];
+    const r = h * 0.022;
+    wood.stem(
+      [
+        [x, -0.15, z],
+        [x + co * 0.082, 0.79, z + si * 0.082],
+        joint,
+        [x - 0.68 * si, h * 0.65, z + 0.68 * co],
+      ],
+      [r * 1.68, r * 1.15, r * 0.94, r * 0.48],
+      0x725d46,
+      6
+    );
+    for (const e of [-1, 1]) {
+      const end = [x + co * e * h * 0.205, h * 0.61, z + si * e * h * 0.205];
+      wood.stem(
+        [joint, [x + co * e * h * 0.052, h * 0.42, z + si * e * h * 0.052], end],
+        [r * 0.81, r * 0.47, r * 0.147],
+        0x66533f,
+        5
+      );
+    }
+    for (let i = 0; i < 5; i++)
+      fans.add(
+        'spray',
+        shades[i % 2],
+        x + Math.sin(dir + i) * 1.17,
+        h * (0.63 + 0.05 * Math.sin(3 * x + i)),
+        z + Math.cos(dir + i) * 1.17,
+        h * 0.79,
+        h * 0.68,
+        dir + i * 1.83,
+        0.61,
+        i * 1.53,
+        7.12
+      );
+    for (let j = 0; j < 14; j++) {
+      const a = 2.4 * j + x * 0.86,
+        r = j >= 11 ? 0.11 : 0.31 + 0.07 * rand();
+      const y = j >= 11 ? 0.88 : 0.56 + 0.23 * rand();
+      const side = h * (0.57 + 0.18 * rand());
+      // The high chase camera rises above 6 m on ramps. Keep the full
+      // rotated sheet clear of it, including both lower corners.
+      fans.add(
+        'outer',
+        shades[j >= 11 ? 2 : j % 2],
+        x + h * r * Math.sin(a),
+        y * h,
+        z + h * r * Math.cos(a),
+        side,
+        side * 0.88,
+        a,
+        -0.42 - rand() * 1.18,
+        rand() * 2,
+        8.55
+      );
+    }
     trees.push([x, z]);
   }
   function palm(x, z, h) {
@@ -499,12 +704,15 @@ export function garden(parent, stamp, distance, clear) {
     trees.push([x, z]);
   }
   const valid = (x, z, min = 4.45, space = 5.22) =>
-    distance(x, z) > min && clear(x, z) && !trees.some(([a, b]) => (a - x) ** 2 + (b - z) ** 2 < space * space);
+    distance(x, z) > min &&
+    clear(x, z) &&
+    !trees.some(([a, b]) => (a - x) ** 2 + (b - z) ** 2 < space * space);
   function addRow(x, z, h, dir, bloom = false) {
     if (valid(x, z, 4.97, 5.03)) banyan(x, z, h, dir, bloom, true);
   }
   return {
     banyan,
+    canopy,
     palm,
     valid,
     addRow,

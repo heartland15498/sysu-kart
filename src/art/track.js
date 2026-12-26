@@ -1,4 +1,6 @@
-import { guidePoint } from '../junctions.js';
+import { drains, gantryFrame, headerMap } from './roadside.js';
+import { forkMarkings, routeColors } from './road-paint.js';
+import { branchEdges, cornerEdges, closedTurnoff } from './kerbs.js';
 import * as T from 'three';
 import {
   group,
@@ -12,25 +14,23 @@ import {
   stamps,
   bakeSolids,
 } from './primitives.js';
+import { sideSurface, bridgeGlass, pontoons, boostMap, padMesh, timberDeck } from './deck.js';
 import { pavingMaterial } from './surfaces.js';
 
-function roadDeck(parent, course) {
-  const materials = {
-    stone: pavingMaterial(),
-    concrete: pavingMaterial('concrete'),
-    asphalt: pavingMaterial('asphalt'),
-  };
+function roadDeck(parent, course, station) {
+  const materials = {};
   const sections =
     course.index === 0
       ? [[0, course.length, 'stone']]
       : [
-          [0, 581, 'stone'],
-          [581, 1124, 'concrete'],
-          [1124, 1288, 'asphalt'],
-          [1288, course.length, 'stone'],
+          [0, station(581), 'stone'],
+          [station(581), station(1124), 'concrete'],
+          [station(1124), station(1288), 'asphalt'],
+          [station(1288), course.length, 'stone'],
         ];
 
   for (const [begin, end, type] of sections) {
+    materials[type] ??= pavingMaterial(type);
     const chunks = Math.ceil((end - begin) / 35);
     const cycles = Math.round((end - begin) / (type === 'stone' ? 7.2 : 8.6));
     for (let part = 0; part < chunks; part++) {
@@ -44,13 +44,16 @@ function roadDeck(parent, course) {
         const f = (part + i / n) / chunks,
           s = begin + f * (end - begin);
         const { x, z, tx, tz, half } = course.surface('main', s);
+        const bend = course.curve(s, 6);
         for (let j = 0; j <= divisions; j++) {
           const u = j / divisions,
             d = (u * 2 - 1) * (half + 0.13);
           pos.push(x - tz * d, 0, z + tx * d);
           uv.push(u, cycles * f);
           const edge = Math.abs(d) / half;
-          const shade = 1 - 0.22 * edge ** 3 + 0.022 * Math.sin(s * 0.86 + d);
+          const line = Math.abs(d - Math.max(-1.42, Math.min(1.42, bend * 24)));
+          const wear = Math.min(1, Math.abs(bend) * 30) * Math.exp(-((line - 0.62) ** 2) * 2.3);
+          const shade = 1 - 0.105 * edge ** 6 - 0.092 * wear + 0.021 * Math.sin(s * 0.41 + d);
           colors.push(shade, shade, shade);
           if (i && j) {
             const k = pos.length / 3 - 1,
@@ -65,35 +68,46 @@ function roadDeck(parent, course) {
     }
   }
 }
-function paintArrow(fill, ink, count = 1) {
-  return canvasMap(256, 256, (g) => {
-    g.fillStyle = fill;
-    g.fillRect(0, 0, 256, 256);
-    g.fillStyle = ink;
-    for (let i = 0; i < count; i++) {
-      g.save();
-      g.translate(0, i * (230 / count) + 8);
-      g.scale(1, 1 / count);
+function bendChevron() {
+  return canvasMap(256, 256, (g, w, h) => {
+    g.fillStyle = '#183b37';
+    g.fillRect(0, 0, w, h);
+    g.beginPath();
+    g.roundRect(5, 5, w - 10, h - 10, 9);
+    g.lineWidth = 7;
+    g.strokeStyle = '#f3c76b';
+    g.stroke();
+    g.beginPath();
+    for (const [x, y] of [
+      [31, 110],
+      [128, 28],
+      [225, 110],
+      [225, 202],
+      [128, 123],
+      [31, 202],
+    ])
+      g.lineTo(x, y);
+    g.closePath();
+    g.fillStyle = '#ffe294';
+    g.fill();
+    for (const y of [25, 230]) {
       g.beginPath();
-      for (const [x, y] of [
-        [23, 96],
-        [128, 11],
-        [233, 96],
-        [233, 202],
-        [128, 123],
-        [23, 202],
-      ])
-        g.lineTo(x, y);
+      g.arc(128, y, 4, 0, Math.PI * 2);
+      g.fillStyle = '#afb8a9';
       g.fill();
-      g.restore();
     }
   });
+}
+
+function facing(q, from) {
+  return Math.atan2(from.x - q.x, from.z - q.z);
 }
 
 function gate(parent, course) {
   const first = course.sample(0);
   const p = group(parent, first.x, 0, first.z, first.yaw);
   p.scale.set(0.72, 0.92, 0.74);
+  gantryFrame(p);
   const checks = canvasMap(512, 128, (g) => {
     for (let j = 0; j < 4; j++)
       for (let i = 0; i < 16; i++) {
@@ -109,10 +123,10 @@ function gate(parent, course) {
   }
   block(p, 0x005d54, 0, 6.2, 0, 12.85, 1.88, 0.78);
   block(p, 0xffc337, 0, 5.26, 0, 12.93, 0.14, 0.82);
-  const header = label('中大飞车   /   SYSU KART', '#00534c', '#fff8dd', 1024, 168);
+  const header = headerMap();
   for (const e of [-1, 1]) {
     const a = e > 0 ? 0 : Math.PI;
-    panel(p, header, 0, 6.2, e * 0.404, 8.77, 1.48, a);
+    panel(p, header, 0, 6.2, e * 0.41, 9.01, 1.65, a);
     for (const b of [-1, 1]) panel(p, checks, b * 5.42, 6.2, e * 0.41, 1.27, 1.27, a);
   }
   const bulbs = [];
@@ -136,19 +150,56 @@ export function racetrack(scene, course) {
   const deck = group(scene),
     root = group(scene);
   const { add, finish } = stamps(root);
-  roadDeck(deck, course);
+  const station = course.station;
+  roadDeck(deck, course, station);
+  drains(deck, course);
   const lights = gate(root, course);
-  const glow = new T.MeshBasicMaterial({
-    color: 0x59fff0,
-    transparent: true,
-    opacity: 0.48,
-    depthWrite: false,
-    side: T.DoubleSide,
-  });
+  const glow = course.index ? bridgeGlass() : null;
+  let upperFrame;
+  const glassTrim = course.index
+    ? new T.MeshBasicMaterial({
+        color: 0x8cffe7,
+        transparent: true,
+        opacity: 0.61,
+        side: T.DoubleSide,
+        depthWrite: false,
+      })
+    : null;
+  // The last metres of the optical bridge overlap the asphalt in plan.
+  // Reveal the underlying road for riders on the bank or lower deck, while
+  // keeping a continuous ramp under the wheels of riders already upstairs.
+  const onGlass = { value: 0 };
+  if (glow)
+    for (const surface of [glow, glassTrim]) {
+      surface.onBeforeCompile = (shader) => {
+        shader.uniforms.onGlass = onGlass;
+        shader.vertexShader =
+          'varying float bridgeHeight;\n' +
+          shader.vertexShader.replace(
+            '#include <begin_vertex>',
+            `
+        #include <begin_vertex>
+        bridgeHeight=position.y;
+      `
+          );
+        shader.fragmentShader =
+          'uniform float onGlass; varying float bridgeHeight;\n' +
+          shader.fragmentShader.replace(
+            '#include <opaque_fragment>',
+            `
+        float bankFade=smoothstep(.87,1.39,bridgeHeight);
+        float exitFade=smoothstep(.04,.24,bridgeHeight);
+        diffuseColor.a*=mix(bankFade,exitFade,onGlass);
+        #include <opaque_fragment>
+      `
+          );
+      };
+    }
   const grid = new T.Group();
   function ribbon(id, from, to, color, side = 0, width = 0, lift = 0.024) {
     const pos = [],
       idx = [],
+      uv = [],
       n = Math.ceil((to - from) * 2);
     for (let i = 0; i <= n; i++) {
       const u = from + ((to - from) * i) / n,
@@ -157,6 +208,7 @@ export function racetrack(scene, course) {
       for (const sign of [-1, 1]) {
         const d = width ? side + sign * half : sign < 0 ? -q.left : q.right;
         pos.push(q.x - q.tz * d, q.height + lift, q.z + q.tx * d);
+        uv.push(d, u);
       }
       if (i) {
         const k = i * 2;
@@ -164,175 +216,143 @@ export function racetrack(scene, course) {
       }
     }
     const mat = color.isMaterial ? color : new T.MeshLambertMaterial({ color, side: T.DoubleSide });
-    mesh(deck, triangles(pos, idx), mat).receiveShadow = true;
+    const strip = mesh(deck, triangles(pos, idx, uv), mat);
+    strip.receiveShadow = true;
+    if (mat === glow || mat === glassTrim) strip.userData.cameraPass = true;
   }
   for (const f of course.forks) {
     const id = f.id;
     if (id === 'lake') {
-      ribbon(id, 0, course.lip, 0xa67449);
-      ribbon('lower', course.lip, course.segments.lower.length, 0x718983);
+      timberDeck(deck, course, 'lake');
+      timberDeck(deck, course, 'lower');
+      upperFrame = pontoons(root, course);
       ribbon('lake', course.lip + 37, f.length, glow, 0, 0, 0.05);
-      const lower = course.segments.lower;
-      // Painted guides continue through the reverse curve to the shared merge.
-      for (let m = course.lip + 2; m < lower.length - 3; m += 3) {
-        const q = course.surface('lower', m);
-        add('box', 0xfff5bc, q.x, 0.044, q.z, 0.13, 0.015, 1.44, q.yaw);
-      }
-      for (const side of [-1, 1])
-        for (let m = course.anchor; m < lower.length - 8; m += 1.2) {
-          const q = course.surface('lower', m, side * 3.54);
-          add(
-            'box',
-            Math.round((m - course.anchor) / 1.2) % 2 ? 0xe68030 : 0xffefd3,
-            q.x,
-            0.132,
-            q.z,
-            0.17,
-            0.27,
-            1.26,
-            q.yaw
-          );
-        }
-      for (let m = course.lip + 37; m <= course.lip + 45; m += 2)
-        ribbon('lake', m, m + 0.17, glow, 0, 0, 0.078);
-
+      // The leading and trailing seams bracket the safe landing area.
+      for (const at of [course.lip + 37, course.lip + 45])
+        ribbon('lake', at, at + 0.064, glassTrim, 0, 0, 0.063);
       for (const side of [-1, 1]) {
-        ribbon('lake', course.lip + 37, f.length, glow, side * 2.63, 0.105, 0.07);
-        for (let i = 0; i < 52; i += 1.5) {
+        ribbon('lake', course.lip + 37, f.length, glassTrim, side * 2.66, 0.047, 0.069);
+        for (let i = 0; i < course.anchor - course.lip; i += 1.5) {
           const a = course.surface('lower', course.lip + i, side * 4.25);
-          add('box', i % 3 ? 0xff8833 : 0xfff6d1, a.x, 0.07, a.z, 1.48, 0.29, 1.41, a.yaw);
+          add('box', i % 3 ? 0xcf7336 : 0xd8d1b8, a.x, -0.018, a.z, 1.48, 0.29, 1.41, a.yaw);
         }
         const v = course.surface(id, course.lip, side * 2.65);
-        add('box', 0xffefbe, v.x, 2.24, v.z, 0.08, 1.78, 0.08, v.yaw);
-        add('box', 0xff5333, v.x, 2.83, v.z, 0.15, 0.44, 0.88, v.yaw);
+        add('box', 0xffefbe, v.x, 2.076, v.z, 0.06, 1.26, 0.06, v.yaw);
+        add('box', 0xdf563d, v.x, 2.532, v.z, 0.082, 0.35, 0.7, v.yaw);
       }
-      ribbon(id, course.lip - 12, course.lip, 0xfffbe6, 0, 0.055, 0.13);
     } else {
-      if (id === 'B') ribbon(id, 0, 18, 0x67a948);
-      ribbon(id, id === 'B' ? 18 : 0, f.length, id === 'bamboo' ? 0x8b9d81 : 0xbab69e);
+      if (id === 'B') ribbon(id, 0, 18, sideSurface('grass'));
+      ribbon(id, id === 'B' ? 18 : 0, f.length, sideSurface(id));
     }
-    for (let u = 1; u < f.length - 1; u += 1.8) {
-      if (id === 'lake' && u > course.lip - 12) break;
-      const a = f.at(u, 0);
-      let dist = Infinity;
-      for (let m = f.start - 3; m < f.end + 4; m += 1) {
-        const v = course.sample(m);
-        dist = Math.min(dist, Math.hypot(v.x - a.x, v.z - a.z));
-      }
-      for (const side of [-1, 1]) {
-        const q = course.surface(id, u),
-          half = q.half;
-        if (id === 'lake' && dist < half + 3.9 && side !== f.side) continue;
-        const b = f.at(u, side * ((side === 1 ? q.right : q.left) + 0.05));
-        add(
-          'box',
-          Math.floor(u / 1.8) % 2 ? 0xffedbf : 0x0a8b75,
-          b.x,
-          q.height + 0.09,
-          b.z,
-          0.19,
-          0.16,
-          1.81,
-          b.yaw
-        );
-      }
+    branchEdges(root, course, f);
+  }
+  for (const j of course.junctions) signpost(root, course, j);
+  forkMarkings(root, course);
+  // Low timing sensors flank each split in place of a painted finish line.
+  for (const s of course.splits)
+    for (const side of [-1, 1]) {
+      const v = course.surface('main', s, side * (course.surface('main', s).half - 0.19));
+      add('box', 0x43554e, v.x, 0.013, v.z, 0.202, 0.024, 0.43, v.yaw);
+      add('box', 0xf9d779, v.x, 0.028, v.z, 0.122, 0.009, 0.278, v.yaw);
     }
-  }
-  for (const j of course.junctions) {
-    signpost(root, course, j);
-    markings(root, course, j);
-  }
-  for (const s of course.splits) ribbon('main', s - 0.08, s + 0.08, 0xfff3d2, 0, 0, 0.017);
 
-  const arrow = new T.MeshBasicMaterial({ map: paintArrow('#153b37', '#ffe495') });
-  // Only mark the outside of active turns. The tree-lined straights stay free of race barriers.
-  for (let s = 0; s < course.length; s += 2.12) {
-    const k = course.curve(s, 5);
-    if (Math.abs(k) < 0.014 || course.forks.some((f) => s > f.start - 16 && s < f.end + 21)) continue;
-    const side = -Math.sign(k),
-      a = course.sample(s, side * 4.01);
-    const length = 2.12 * (1 - 4.01 * k * side);
-    add('box', 0xcfc9b6, a.x, 0.058, a.z, 0.27, 0.19, length + 0.04, a.yaw);
-    if (Math.round(s / 2.12) % 4 !== 0) continue;
-    const post = group(root, a.x, 0, a.z, a.yaw + Math.PI + side * 0.58);
-    block(post, 0x273b39, 0, 0.55, 0, 0.074, 1.03, 0.075);
-    block(post, 0xffc549, 0, 1.04, 0, 0.91, 0.91, 0.077);
-    panel(post, arrow, 0, 1.04, 0.051, 0.81, 0.81).rotation.z = (side * Math.PI) / 2;
-  }
-  const poles = [];
+  const arrow = new T.MeshBasicMaterial({ map: bendChevron() });
+  cornerEdges(root, course, (a, side, u) => {
+    const post = group(root, a.x, 0, a.z, facing(a, course.sample(u - 13)));
+    block(post, 0x273b39, 0, 0.42, 0, 0.058, 0.9, 0.058);
+    block(post, 0x64716c, 0, 0.004, 0, 0.24, 0.19, 0.24);
+    block(post, 0xe7d293, 0, 0.31, 0, 0.063, 0.066, 0.065);
+    block(post, 0x61736b, 0, 0.9, 0, 0.75, 0.75, 0.059);
+    panel(post, arrow, 0, 0.9, 0.033, 0.733, 0.733).rotation.z = (side * Math.PI) / 2;
+  });
   if (course.index) {
-    // Close the original straight and the short-only cut at the north lawn.
-    for (const [s, side] of [
-      [1386, -1],
-      [947 + course.length - 1237.002429, -1],
-    ]) {
-      for (let j = 0; j < 13; j++) {
-        const q = course.sample(s + j * 0.94, side * (course.surface('main', s + j * 0.94).half + 0.24));
-        add('box', j % 2 ? 0xffc12c : 0x12463c, q.x, 0.265, q.z, 0.31, 0.49, 0.98, q.yaw);
-      }
-    }
+    closedTurnoff(root, course, station(1386), add);
+    closedTurnoff(root, course, station(2047), add);
   }
 
   for (let i = 0; i < 6; i++) {
     const v = course.road(-6 - Math.floor(i / 2) * 4.8, i % 2 ? 1.116 : -1.116);
-    block(group(grid, v.x, 0.013, v.z, v.yaw), 0xfff7dd, 0, 0, 0, 1.69, 0.014, 0.104);
+    const slot = group(grid, v.x, 0.013, v.z, v.yaw);
+    block(slot, 0xf5efd9, 0, 0, 0.49, 0.95, 0.01, 0.054);
+    for (const e of [-1, 1]) {
+      block(slot, 0xf5efd9, e * 0.45, 0, 0.34, 0.05, 0.01, 0.31);
+      block(slot, 0xf5efd9, e * 0.45, 0, -0.4, 0.05, 0.01, 0.19);
+    }
   }
   const signs =
     course.index === 0
       ? [
           [108, '怀士堂'],
-          [267, '梁銶琚堂'],
+          [247, '永芳堂'],
           [551, '逸仙路'],
           [672, '马丁堂'],
           [752, '惺亭'],
-          [956, '北草坪'],
+          [956, '岭南喷泉'],
         ]
       : [
           [108, '怀士堂'],
-          [267, '梁銶琚堂'],
+          [247, '永芳堂'],
           [552, '康乐路'],
           [763, '英东体育馆'],
           [1007, '园东湖'],
           [1210, '岭南路'],
           [1707, '马丁堂'],
           [1844, '惺亭'],
-          [2041, '北草坪'],
+          [2045.04, '岭南喷泉'],
         ];
   for (const [s, title] of signs) {
-    const a = course.sample(s + (s > 1550 ? course.shift : 0), 5.88);
-    const sign = group(root, a.x, 0, a.z, a.yaw + Math.PI + 0.43);
+    const u = station(s + (s > 1550 ? course.shift : 0));
+    const a = course.sample(u, 5.88);
+    // Face riders on the approach. The Lingnan Road board at the lake
+    // exit serves both the asphalt lane and the two merging decks.
+    const approach = course.sample(u - 12);
+    if (course.index && s === 1210) {
+      const lower = course.segments.lower;
+      const q = lower.at(lower.length - 9, 0);
+      approach.x = (approach.x + q.x) / 2;
+      approach.z = (approach.z + q.z) / 2;
+    }
+    const sign = group(root, a.x, 0, a.z, facing(a, approach));
     block(sign, 0x314945, 0, 1.19, 0, 0.098, 2.42, 0.095);
+    block(sign, 0x817c70, 0, 0.04, 0, 0.28, 0.29, 0.28);
+    block(sign, 0xcab379, 0, 1.67, 0, 0.11, 0.1, 0.11);
+    block(sign, 0x233d38, 0, 2.18, -0.082, 2.215, 0.799, 0.112);
     block(sign, 0xf3f1d4, 0, 2.18, 0, 2.14, 0.713, 0.104);
     panel(sign, label(title, '#175a48', '#fffde9'), 0, 2.18, 0.061, 2.045, 0.651);
   }
-  const mark = paintArrow('#018c92', '#b6ffec', 3);
-  const jumpMark = paintArrow('#ec661a', '#fff7ae', 3);
+  const plates = [];
+  const mark = boostMap(false),
+    jumpMark = boostMap(true);
   for (const b of course.pads) {
-    const v = course.surface(b.seg, b.u, b.d),
-      raised = b.kind === 'ramp';
-    const g = group(root, v.x, 0.012, v.z, v.yaw);
-    const slab = group(g, 0, b.height / 2, 0);
-    slab.rotation.x = -Math.atan2(b.height, b.length);
-    block(slab, 0xffc539, 0, 0.03, 0, b.width, 0.054, b.length);
-    const boost = decal(slab, raised ? jumpMark : mark, 0, 0.065, 0, b.width - 0.13, b.length - 0.13, Math.PI);
-    if (raised)
-      for (const side of [-1, 1]) block(slab, 0xfffbea, (side * b.width) / 4, 0.076, 0, 0.053, 0.012, b.length);
-    poles.push(boost);
+    plates.push(padMesh(root, course, b, b.kind === 'ramp' ? jumpMark : mark));
   }
   finish();
   bakeSolids(root, 72, true);
+  bakeSolids(grid, 0, false);
   root.add(grid);
+  if (upperFrame) {
+    bakeSolids(upperFrame, 0, false);
+    upperFrame.traverse((node) => {
+      if (node.isMesh) node.userData.cameraPass = true;
+    });
+    root.add(upperFrame);
+  }
   const update = (t, countdown) => {
     const k = Math.ceil(countdown);
     lights.forEach((m, i) => m.material.color.set(k <= 0 ? 0x65ffc1 : i < 4 - k ? 0xff4225 : 0x58413c));
-    for (const boost of poles) boost.material.color.setScalar(0.79 + Math.sin(t * 6) * 0.2);
+    for (const boost of plates) boost.material.color.setScalar(0.97 + Math.sin(t * 4) * 0.052);
   };
-  return { root, deck, update, glow, grid };
+  function showUpper(amount, riding) {
+    if (!upperFrame) return;
+    onGlass.value = riding ? 1 : 0;
+    upperFrame.visible = amount > 0.5;
+    glassTrim.opacity = 0.04 + amount * 0.57;
+    glow.opacity = 0.052 + amount * 0.668;
+  }
+  return { root, deck, update, grid, showUpper };
 }
 
-// The emblems and arrows are painted once per sign. The same palette runs
-// down the road with distinct single, twin and chevron profiles.
-const colors = { road: '#fff9d9', tree: '#e7afff', grass: '#ffdc40', jump: '#72d5ff', bamboo: '#5affcf' };
+// Accent colours match the short stencils on the approach.
 function signMap(j) {
   const n = j.lanes.length;
   return canvasMap(n * 512, 288, (g, w, h) => {
@@ -351,7 +371,7 @@ function signMap(j) {
         g.fillStyle = '#aecdc3';
         g.fillRect(-2, 25, 4, 238);
       }
-      const accent = colors[symbol];
+      const accent = routeColors[symbol];
       g.strokeStyle = g.fillStyle = accent;
       function stroke(width, ...points) {
         g.lineWidth = width;
@@ -429,53 +449,4 @@ function signpost(root, course, j) {
   const face = group(frame, 0, bottom + h / 2, 0.22, j.id === 'A' ? -0.09 : 0);
   block(face, 0x075348, 0, 0, 0, w + 0.08, h, 0.16).userData.live = true;
   panel(face, signMap(j), 0, 0, 0.09, w, h);
-}
-
-function markings(root, c, j) {
-  const pos = [],
-    rgb = [],
-    idx = [];
-  function quad(a, b, x1, x2, y1, y2, lift, color) {
-    const i = pos.length / 3;
-    for (const [q, side] of [
-      [a, x1],
-      [a, x2],
-      [b, y1],
-      [b, y2],
-    ]) {
-      const d = Math.max(-q.left + 0.01, Math.min(q.right - 0.01, q.d + side));
-      pos.push(q.x - q.tz * d, q.height + lift, q.z + q.tx * d);
-      rgb.push(color.r, color.g, color.b);
-    }
-    idx.push(i, i + 1, i + 3, i, i + 3, i + 2);
-  }
-  const ink = new T.Color('#073943');
-  for (const l of j.lanes) {
-    const color = new T.Color(colors[l.symbol]);
-    let a;
-    for (let u = j.paint; u <= l.gate + 8; u += 0.5) {
-      const { seg, s, d } = guidePoint(c, j, l, u);
-      const b = { ...c.surface(seg, s), d };
-      if (a && !c.splits.some((v) => u >= v && u - 0.5 <= v)) {
-        const phase = (u - j.paint) % 6;
-        const twin = l.id === 'bamboo' || l.id === 'A';
-        const width = twin ? 0.156 : 0.09;
-        quad(a, b, -width - 0.055, width + 0.055, -width - 0.055, width + 0.055, 0.029, ink);
-        if (twin)
-          for (const sign of [-1, 1])
-            quad(a, b, 0.04 * sign, width * sign, 0.04 * sign, width * sign, 0.036, color);
-        else quad(a, b, -width, width, -width, width, 0.036, color);
-        // Point in the direction of travel, including the timber approach.
-        if (phase === 3 || (phase === 4 && (l.id === 'lake' || l.id === 'B')))
-          for (const sign of [-1, 1]) {
-            quad(a, b, 0.2 * sign, 0.5 * sign, -0.05 * sign, 0.16 * sign, 0.043, ink);
-            quad(a, b, 0.27 * sign, 0.43 * sign, 0, 0.11 * sign, 0.049, color);
-          }
-      }
-      a = b;
-    }
-  }
-  const geo = triangles(pos, idx);
-  geo.setAttribute('color', new T.Float32BufferAttribute(rgb, 3));
-  mesh(root, geo, new T.MeshBasicMaterial({ vertexColors: true, side: T.DoubleSide }));
 }

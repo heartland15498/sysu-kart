@@ -1,5 +1,5 @@
 import { limit, angle } from '../course.js';
-import { cap } from '../config.js';
+import { cap, kartSize } from '../config.js';
 import { extent } from './drive.js';
 import { locate } from './progress.js';
 import { grant } from './boost.js';
@@ -38,10 +38,10 @@ export function wall(r, p) {
   }
   p.wallSide = side;
   if (normal > 0) {
-    p.moveYaw =
-      p.surface.yaw +
-      (Math.cos(diff) < 0 ? Math.PI : 0) +
-      side * (Math.cos(diff) < 0 ? -1 : 1) * (normal >= 2 ? Math.min(0.12, normal * 0.012) : 0);
+    // Light touches slide along the tangent. A hard hit deflects at most 1.6 degrees.
+    const reverse = Math.cos(diff) < 0;
+    const rebound = limit((normal - 2) * 0.0035, 0, 0.028);
+    p.moveYaw = p.surface.yaw + (reverse ? Math.PI - side * rebound : side * rebound);
     p.bodyYaw = p.moveYaw - (p.slip * Math.PI) / 180;
   }
   p.grind = p.rawSteer * side > 0 ? p.grind + 1 : 0;
@@ -72,6 +72,10 @@ export function sidePush(v, a, b) {
 export function rear(front, back, first = true) {
   return Math.min(cap, front + (first ? Math.min(5 / 3.6, Math.max(0, back - front) * 0.2) : 0));
 }
+// Vehicle-to-vehicle contact uses the actual bumpers. The road's drift
+// margin must never make a following kart hit empty space behind a rival.
+const bodySpan = (yaw) =>
+  kartSize.halfWidth * Math.abs(Math.cos(yaw)) + kartSize.halfLength * Math.abs(Math.sin(yaw));
 export function overlap(a, b) {
   const x = b.x - a.x,
     z = b.z - a.z;
@@ -80,8 +84,8 @@ export function overlap(a, b) {
       cos = Math.cos(p.bodyYaw),
       diff = a.bodyYaw - b.bodyYaw;
     if (
-      Math.abs(x * cos - z * sin) > 0.6 + extent(diff) ||
-      Math.abs(x * sin + z * cos) > 0.94 + extent(diff + Math.PI / 2)
+      Math.abs(x * cos - z * sin) > kartSize.halfWidth + bodySpan(diff) ||
+      Math.abs(x * sin + z * cos) > kartSize.halfLength + bodySpan(diff + Math.PI / 2)
     )
       return false;
   }
@@ -129,19 +133,19 @@ export function contacts(r, grid) {
       const A = changes.get(a),
         B = changes.get(b);
       const soft = a.merge || b.merge || [a, b].some((p) => p.landed === t || p.exit === t);
-      if (Math.abs(ds) > 1.35 * Math.abs(dd) && Math.abs(ds) > 0.65) {
+      if (Math.abs(ds) > 1.35 * Math.abs(dd) && Math.abs(ds) > kartSize.halfLength * 0.94) {
         const [f, h, F, H] = ds > 0 ? [b, a, B, A] : [a, b, A, B];
         if (h.speed > f.speed && !soft) {
           const s = rear(f.speed, h.speed, first);
           F.speed = Math.max(F.speed, s);
           H.speed = Math.min(H.speed, s);
         }
-        if (!soft && Math.abs(ds) > 1.5) continue;
+        if (!soft && Math.abs(ds) > 1.6 * kartSize.halfLength) continue;
       }
       const side = dd >= 0 ? 1 : -1;
       const distance = Math.max(
         0,
-        extent(a.bodyYaw - a.surface.yaw) + extent(b.bodyYaw - b.surface.yaw) - Math.abs(dd)
+        bodySpan(a.bodyYaw - a.surface.yaw) + bodySpan(b.bodyYaw - b.surface.yaw) - Math.abs(dd)
       );
       const left = boundary(a, -side) + a.d * side,
         right = boundary(b, side) - b.d * side;

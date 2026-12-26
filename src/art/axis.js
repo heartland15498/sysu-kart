@@ -1,19 +1,8 @@
 import * as T from 'three';
-import {
-  group,
-  block,
-  beam,
-  pipe,
-  drum,
-  egg,
-  mesh,
-  panel,
-  triangles,
-  paint,
-  canvasMap,
-  TAU,
-} from './primitives.js';
-import { randomSource } from '../course.js';
+import { group, block, beam, pipe, drum, egg, mesh, panel, triangles, canvasMap, TAU } from './primitives.js';
+import { glazedRoof } from './finishes.js';
+import { site } from './sites.js';
+import { axisYaw } from '../campus-plan.js';
 
 const stone = 0xc9c3b2,
   edge = 0xe2decf,
@@ -23,7 +12,6 @@ const glazed = 0x293960,
   blue = 0x3b4f83,
   ridge = 0x4f67a1,
   brass = 0xdca541;
-const axisYaw = -0.198;
 
 export function inkSign(title, bg = '#eadfb8', fg = '#183932', vertical = false) {
   return canvasMap(vertical ? 152 : 640, vertical ? 640 : 144, (g, w, h) => {
@@ -36,7 +24,9 @@ export function inkSign(title, bg = '#eadfb8', fg = '#183932', vertical = false)
     g.fillStyle = fg;
     g.font =
       'bold ' +
-      (vertical ? Math.min(108, Math.floor(577 / title.length)) : Math.min(109, Math.floor(575 / title.length))) +
+      (vertical
+        ? Math.min(108, Math.floor(577 / title.length))
+        : Math.min(109, Math.floor(575 / title.length))) +
       'px KaiTi,STKaiti,"Microsoft YaHei",serif';
     if (vertical) Array.from(title).forEach((l, i) => g.fillText(l, w / 2, ((i + 0.54) * h) / title.length));
     else g.fillText(title, w / 2, h * 0.535, w * 0.925);
@@ -63,7 +53,8 @@ function terrace(g) {
     const b = group(g, Math.sin(angle) * 9.31, 0, Math.cos(angle) * 9.31, angle);
     block(b, stone, 0, 1.1, 0, 1.268, 0.47, 0.21);
     block(b, edge, 0, 1.701, 0, 1.26, 0.133, 0.238);
-    for (const e of [-1, 1]) block(b, darkStone, e * 0.296, 1.421, 0, 0.11, 0.385, 0.089).rotation.z = -e * 0.608;
+    for (const e of [-1, 1])
+      block(b, darkStone, e * 0.296, 1.421, 0, 0.11, 0.385, 0.089).rotation.z = -e * 0.608;
     block(b, 0x517323, 0, 0.24, 1.032, 1.37, 0.69, 1.08);
     block(b, 0x769233, 0, 0.598, 1.03, 1.356, 0.121, 1.044);
   }
@@ -79,7 +70,7 @@ function terrace(g) {
 }
 
 export function xingPavilion(parent) {
-  const g = group(parent, 17.07, 0, -34.99, axisYaw);
+  const g = site(parent, '惺亭', axisYaw);
   terrace(g);
   const n = 8,
     r = 3.46,
@@ -107,7 +98,7 @@ export function xingPavilion(parent) {
       for (let i = -3; i <= 3; i++)
         block(b, brass, i * 0.306, 5.128, z + 0.199, 0.239, 0.239, 0.061).rotation.z = Math.PI / 4;
   }
-  const roofMaterial = new T.MeshLambertMaterial({ color: glazed, side: T.DoubleSide });
+  const roofMaterial = glazedRoof(glazed);
   const h = 5.64;
   for (let j = 0; j < 8; j++) {
     const piece = group(g, 0, 0, 0, (j * TAU) / 8);
@@ -119,16 +110,18 @@ export function xingPavilion(parent) {
       return [x, y, z];
     };
     const coords = [],
+      uv = [],
       idx = [];
     for (let v = 0; v <= 7; v++)
       for (let i = 0; i <= 16; i++) {
         coords.push(...loc((i - 8) / 8, v / 7));
+        uv.push(i / 8, v * 0.39);
         if (i && v) {
           const k = coords.length / 3 - 1;
           idx.push(k - 18, k - 17, k, k - 18, k, k - 1);
         }
       }
-    const m = mesh(piece, triangles(coords, idx), roofMaterial);
+    const m = mesh(piece, triangles(coords, idx, uv), roofMaterial);
     m.castShadow = true;
     m.receiveShadow = true;
     for (let i = -8; i < 8; i++) {
@@ -153,13 +146,47 @@ export function xingPavilion(parent) {
   ])
     drum(g, glazed, 0, y, 0, r, 0.207, 12, r * 0.88);
   egg(g, 0x222c44, 0, 9.034, 0, 0.206, 0.246, 0.206, 12);
-  beam(g, 0x442922, [0, 4.71, 0], [0, 6.25, 0], 0.11);
-  const bell = 0x434237;
-  drum(g, bell, 0, 3.76, 0, 0.68, 1.36, 28, 0.88);
-  drum(g, bell, 0, 4.59, 0, 0.38, 0.39, 28, 0.68);
-  for (let j = 0; j < 5; j++)
-    drum(g, j === 0 ? 0x896f45 : 0x655a3e, 0, 3.096 + j * 0.279, 0, 0.964 - 0.055 * j, 0.073, 28);
-  drum(g, 0x161d18, 0, 3.041, 0, 0.84, 0.032, 28);
+  // A hollow casting catches sunlight along the turned rim and exposes
+  // just the end of the clapper from the low camera on Yixian Road.
+  beam(g, 0x442922, [0, 4.958, 0], [0, 6.25, 0], 0.091);
+  const outline = [
+    [0.05, 4.541],
+    [0.386, 4.521],
+    [0.553, 4.38],
+    [0.631, 3.657],
+    [0.735, 3.233],
+    [0.856, 3.081],
+    [0.88, 3.034],
+    [0.954, 3.063],
+    [0.972, 3.124],
+    [0.858, 3.244],
+    [0.761, 3.58],
+    [0.697, 4.281],
+    [0.666, 4.472],
+    [0.591, 4.587],
+    [0.432, 4.694],
+    [0.204, 4.743],
+    [0.056, 4.743],
+  ].map(([r, y]) => new T.Vector2(r, y));
+  mesh(g, new T.LatheGeometry(outline, 36), 0x584e34);
+  for (const [y, r] of [
+    [3.112, 0.962],
+    [3.323, 0.839],
+    [3.401, 0.818],
+    [4.218, 0.716],
+    [4.423, 0.683],
+  ]) {
+    mesh(g, new T.TorusGeometry(r, 0.027, 5, 36), 0xb18b49, 0, y, 0).rotation.x = Math.PI / 2;
+  }
+  for (let j = 0; j < 16; j++) {
+    const a = (TAU * j) / 16;
+    const bay = group(g, 0, 0, 0, a);
+    block(bay, 0x826937, 0, 3.805, 0.747, 0.04, 0.781, 0.038).rotation.x = -0.104;
+    egg(bay, 0xc59b50, 0.135, 4.006, 0.716, 0.058, 0.058, 0.052, 6);
+  }
+  mesh(g, new T.TorusGeometry(0.205, 0.068, 7, 20), 0x8e713e, 0, 4.847, 0);
+  drum(g, 0x211f17, 0, 3.31, 0, 0.062, 0.63, 8);
+  egg(g, 0x54432c, 0, 3.055, 0, 0.111, 0.165, 0.111, 9);
   for (const e of [-1, 1]) {
     block(g, 0xbeb8a1, e * 13.1, -0.033, 0, 7.33, 0.043, 2.89);
     block(g, 0xbeb8a1, 0, -0.037, e * 20.3, 4.26, 0.075, 18.42);
@@ -167,8 +194,9 @@ export function xingPavilion(parent) {
 }
 
 function flags(parent) {
+  block(parent, 0xd9c8aa, 0, 0.047, -22.5, 6.94, 0.197, 2.77);
   for (const side of [-1, 1]) {
-    const p = group(parent, 1.84 * side, 0, -7.56);
+    const p = group(parent, 1.84 * side, 0, -22.5);
     drum(p, 0xe7ddc1, 0, 0.24, 0, 0.51, 0.59, 8, 0.67);
     drum(p, 0xbcbdb9, 0, 8.1, 0, 0.047, 15.96, 9, 0.095);
     egg(p, brass, 0, 16.19, 0, 0.104, 0.142, 0.104, 12);
@@ -213,7 +241,7 @@ function flags(parent) {
 }
 
 export function memorialGarden(parent) {
-  const g = group(parent, 2.04, 0, 46.75, Math.PI + axisYaw);
+  const g = site(parent, '中山先生像', Math.PI + axisYaw);
   block(g, 0xb9aa93, 0, -0.046, 0, 17, 0.046, 14);
   for (const [w, h, y] of [
     [9.46, 0.28, 0.07],
@@ -267,7 +295,7 @@ export function memorialGarden(parent) {
 
 export function archway(parent) {
   // Three openings, four stone posts and five cap roofs across the west promenade.
-  const p = group(parent, -55.7, 0, -49.68, Math.PI / 2 + axisYaw);
+  const p = site(parent, '乙丑进士牌坊', Math.PI / 2 + axisYaw);
   const grey = 0x8c8574,
     pale = 0xbab5a5;
   block(p, 0xbfb6a5, 0, 0.007, 0, 12.44, 0.066, 4.58);
@@ -316,7 +344,8 @@ export function archway(parent) {
   ]) {
     for (let i = 0; i < 3; i++)
       block(p, i % 2 ? grey : pale, x, y + i * 0.122, 0, w - 0.3 + i * 0.225, 0.134, 1.124 + i * 0.16);
-    for (const e of [-1, 1]) block(p, grey, x, y + 0.507, e * 0.399, w + 0.4, 0.157, 0.947).rotation.x = e * 0.293;
+    for (const e of [-1, 1])
+      block(p, grey, x, y + 0.507, e * 0.399, w + 0.4, 0.157, 0.947).rotation.x = e * 0.293;
     block(p, pale, x, y + 0.747, 0, w + 0.33, 0.175, 0.236);
     for (let n = -w * 0.47; n < w * 0.48; n += 0.258) {
       block(p, 0x746f64, x + n, y - 0.153, 0, 0.126, 0.32, 1.02);

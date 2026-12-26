@@ -109,8 +109,8 @@ async function drive(label) {
   // A long frame during cold startup may legitimately pause the countdown.
   // Record it before resuming via the menu. Never resume a lap in progress.
   for (let attempt = 0; ; attempt++) {
-    await p.waitForFunction(() =>
-      !document.querySelector('#overlay').hidden || document.querySelector('#count').textContent === '2'
+    await p.waitForFunction(
+      () => !document.querySelector('#overlay').hidden || document.querySelector('#count').textContent === '2'
     );
     if (await p.locator('#overlay').isHidden()) break;
     console.log('Opening grid interrupted', await p.locator('body').innerText());
@@ -135,7 +135,7 @@ async function drive(label) {
     done = false,
     stops = 0;
   const shots = new Set(),
-    gate = idx ? 1058 : 947;
+    gate = idx ? c.segments.lake.start : c.segments.B.start;
   const start = Date.now();
   try {
     while (Date.now() - start < 170000) {
@@ -167,7 +167,8 @@ async function drive(label) {
       s = u;
       const q = c.sample(s),
         d = (z - q.z) * q.tx - (x - q.x) * q.tz;
-      const lane = s > 330 && s < 380 ? -0.65 : s > gate - 110 && s < gate + 70 ? 1.25 : 0;
+      const lane =
+        s > c.station(330) && s < c.station(380) ? -0.65 : s > gate - 110 && s < gate + 70 ? 1.25 : 0;
       const look = Math.min(15, Math.max(6, a.km * 0.11)),
         target = c.sample(s + look, lane);
       const sign = active === 'a' ? -1 : active === 'd' ? 1 : 0;
@@ -180,10 +181,10 @@ async function drive(label) {
       const err = angle(a.yaw - Math.atan2(target.x - x, target.z - z)) - 0.115 * axis;
       let k = err > 0.028 ? 'd' : err < -0.028 ? 'a' : '',
         slide = false;
-      if (s > 55 && s < 61) k = s < 58 ? 'd' : 'a';
+      if (s > c.station(55) && s < c.station(61)) k = s < c.station(58) ? 'd' : 'a';
       // Optional second pass at normal speed, starting the drift beneath sign A.
-      if (late && s >= 283 && s < 304.5) k = '';
-      if (!touch && s >= (late ? 304.5 : 296) && west == null) west = now;
+      if (late && s >= c.station(283) && s < c.station(304.5)) k = '';
+      if (!touch && s >= c.station(late ? 304.5 : 296) && west == null) west = now;
       if (west != null && now - west < (late ? 1250 : 1280)) {
         slide = true;
         const elapsed = now - west;
@@ -199,7 +200,7 @@ async function drive(label) {
       if (stops > 45) k = d > 0 ? 'a' : 'd';
       await press(k, slide);
       log.push({ ...a, s, d, now, k, slide, err });
-      for (const pos of [279, 343, 371, gate - 83, gate - 17, gate + 8]) {
+      for (const pos of [...[279, 343, 371].map(c.station), gate - 83, gate - 17, gate + 8]) {
         if (!shots.has(pos) && s >= pos) {
           shots.add(pos);
           await p.screenshot({ path: dir + label + pos + '.jpg', quality: 87 });

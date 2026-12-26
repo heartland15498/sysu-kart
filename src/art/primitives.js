@@ -1,4 +1,5 @@
 import * as T from 'three';
+import { glassHighlights } from './glazing.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 
 export const TAU = Math.PI * 2;
@@ -71,7 +72,14 @@ export function block(parent, color, x, y, z, w, h, d, radius = 0) {
   return o;
 }
 export function egg(parent, color, x, y, z, w, h, d, detail = 20) {
-  const o = mesh(parent, new T.SphereGeometry(1, detail, Math.max(6, Math.floor(detail * 0.67))), color, x, y, z);
+  const o = mesh(
+    parent,
+    new T.SphereGeometry(1, detail, Math.max(6, Math.floor(detail * 0.67))),
+    color,
+    x,
+    y,
+    z
+  );
   o.scale.set(w, h, d);
   return o;
 }
@@ -145,17 +153,13 @@ export function bakeSolids(parent, size = 90, shadow = true) {
     const xf = new T.Matrix4().multiplyMatrices(inverse, obj.matrixWorld);
     if (xf.determinant() < 0) return;
     normalMatrix.getNormalMatrix(xf);
+    const surface = m.userData.glass ? 2 : m.isMeshPhongMaterial ? 1 : 0;
     const cell =
       size === 0
-        ? Number(m.isMeshPhongMaterial || 0)
-        : [
-            Math.floor(xf.elements[12] / size),
-            Math.floor(xf.elements[14] / size),
-            m.isMeshPhongMaterial ? 1 : 0,
-          ].join('/');
+        ? surface
+        : [Math.floor(xf.elements[12] / size), Math.floor(xf.elements[14] / size), surface].join('/');
     let buf = bins.get(cell);
-    if (!buf)
-      bins.set(cell, (buf = { vertices: [], normals: [], colors: [], index: [], shiny: m.isMeshPhongMaterial }));
+    if (!buf) bins.set(cell, (buf = { vertices: [], normals: [], colors: [], index: [], surface }));
     const base = buf.vertices.length / 3;
     const { position, normal } = geo.attributes;
     for (let i = 0; i < position.count; i++) {
@@ -178,6 +182,7 @@ export function bakeSolids(parent, size = 90, shadow = true) {
   for (const m of materials) m.dispose();
   const matte = new T.MeshLambertMaterial({ vertexColors: true });
   const gloss = new T.MeshPhongMaterial({ vertexColors: true, specular: 0x333333, shininess: 45 });
+  let glass;
   for (const b of bins.values()) {
     const geo = new T.BufferGeometry();
     geo.setAttribute('position', new T.Float32BufferAttribute(b.vertices, 3));
@@ -185,7 +190,11 @@ export function bakeSolids(parent, size = 90, shadow = true) {
     geo.setAttribute('color', new T.Float32BufferAttribute(b.colors, 3));
     geo.setIndex(b.index);
     geo.computeBoundingSphere();
-    const o = mesh(cells, geo, b.shiny ? gloss : matte);
+    if (b.surface === 2 && !glass)
+      glass = glassHighlights(
+        new T.MeshPhongMaterial({ vertexColors: true, specular: 0x8baaa9, shininess: 82 })
+      );
+    const o = mesh(cells, geo, b.surface === 2 ? glass : b.surface === 1 ? gloss : matte);
     o.castShadow = shadow;
     o.receiveShadow = true;
   }
@@ -241,6 +250,8 @@ export function disposeTree(root) {
     if (o.material) {
       assets.add(o.material);
       if (o.material.map) assets.add(o.material.map);
+      if (o.material.normalMap) assets.add(o.material.normalMap);
+      if (o.material.bumpMap) assets.add(o.material.bumpMap);
     }
   });
   root.removeFromParent();

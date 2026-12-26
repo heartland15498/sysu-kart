@@ -1,5 +1,18 @@
+import { bikeStand, noticeBoard } from './roadside.js';
+import { boardMap } from '../cartography.js';
 import * as T from 'three';
-import { group, mesh, block, egg, drum, panel, beam, pipe, canvasMap, bakeSolids, TAU } from './primitives.js';
+import {
+  group,
+  mesh,
+  block,
+  egg,
+  drum,
+  panel,
+  beam,
+  canvasMap,
+  bakeSolids,
+  TAU,
+} from './primitives.js';
 import { randomSource } from '../course.js';
 const black = 0x273330,
   stone = 0xaaa08c,
@@ -118,7 +131,7 @@ function cycle(color, step) {
   return bakeSolids(g, 0, false).children[0];
 }
 
-function bikes(parent, course, within, clear) {
+function bikes(parent, course, within, clear, station) {
   const rng = randomSource(637),
     master = [cycle(0x0cbcb6, 1), cycle(0xf8bd1f, -1), cycle(0x148bfb, 1), cycle(0x454951, -1)];
   const parking = [
@@ -147,20 +160,21 @@ function bikes(parent, course, within, clear) {
           [1646, 1, 12],
           [1769, 1, 6],
           [1866, 1, 7],
-          [2054, 1, 8],
+          [2042, 1, 8], // leave the first teaching building's entrance open
           [2208, 1, 6],
         ]),
   ];
   const obj = new T.Object3D();
   for (const [start, side, count] of parking) {
+    // The row follows the building it serves. Offsets within that row are
+    // already in metres and must not stretch with a redesigned bend.
+    const at = station(start + (start > 1550 ? course.shift : 0));
     const boxes = master.map(() => []);
     for (let j = 0; j < count; j++) {
-      const { x, z, yaw } = course.sample(
-        start + (start > 1550 ? course.shift : 0) + j * 0.759,
-        side * (5.8 + rng() * 0.931)
-      );
+      const { x, z, yaw } = course.sample(at + j * 0.759, side * (5.8 + rng() * 0.931));
       if (within(x, z) < 5.11 || !clear(x, z)) continue;
-      obj.position.set(x, -0.073, z);
+      bikeStand(parent, x, z, yaw, side);
+      obj.position.set(x, -0.052, z);
       obj.rotation.set(0, yaw + (side === 1 ? 0 : Math.PI) + rng() * 0.38 - 0.17, 0);
       obj.scale.setScalar(0.946 + 0.09 * rng());
       obj.updateMatrix();
@@ -179,7 +193,9 @@ function bikes(parent, course, within, clear) {
 
 function bench(root, x, z, yaw) {
   const p = group(root, x, -0.079, z, yaw);
+  block(p, 0xa59e8b, 0, -0.035, 0.06, 2.23, 0.098, 0.93);
   for (const side of [-1, 1]) {
+    block(p, 0x3a4541, side * 0.782, 0.038, 0, 0.166, 0.078, 0.51);
     block(p, black, side * 0.782, 0.245, 0, 0.092, 0.472, 0.459);
     block(p, black, side * 0.782, 0.491, -0.244, 0.083, 0.924, 0.088).rotation.x = -0.111;
     block(p, black, side * 0.781, 0.615, -0.03, 0.076, 0.061, 0.559);
@@ -202,7 +218,7 @@ function bin(parent, x, z, angle) {
   block(g, metal, 0, 1.016, 0, 1.025, 0.093, 0.53);
 }
 
-function wayfinder(parent, x, z, angle, top, bottom) {
+function wayfinder(parent, draw, x, z, angle, top, bottom) {
   const p = group(parent, x, -0.081, z, angle);
   const face = canvasMap(392, 676, (g, w, h) => {
     g.fillStyle = '#164b40';
@@ -212,12 +228,7 @@ function wayfinder(parent, x, z, angle, top, bottom) {
     g.fillText('中山大学', 28, 69);
     g.font = '18px Georgia';
     g.fillText('SUN YAT-SEN UNIVERSITY', 28, 96);
-    g.fillStyle = '#f2f0d9';
-    g.fillRect(20, 129, w - 40, 273);
-    g.fillStyle = '#cad6a7';
-    for (let j = 0; j < 6; j++) for (let i = 0; i < 4; i++) g.fillRect(32 + j * 56, 140 + i * 64, 42, 49);
-    g.fillStyle = '#875041';
-    for (let j = 0; j < 23; j++) g.fillRect(40 + (j % 6) * 56, 154 + Math.floor(j / 6) * 64, 25, 15);
+    boardMap(g, draw, x, z);
     g.fillStyle = '#e9e9c7';
     g.font = 'bold 42px "Microsoft YaHei",sans-serif';
     g.fillText(top, 25, 493, w - 47);
@@ -229,23 +240,30 @@ function wayfinder(parent, x, z, angle, top, bottom) {
   block(p, 0xccaf68, 0, 2.408, 0, 1.29, 0.044, 0.22);
 }
 
-export function streets(root, c, within, clear, add) {
+export function streets(root, c, within, clear, add, draw) {
   const rand = randomSource(3496);
+  const { station, surveyLength: end } = c;
+  const centralStart = station(end - 554),
+    centralEnd = station(143);
+  const breaks = [[251, 292], ...(c.index ? [[1675 + c.shift, 1712 + c.shift]] : [])].map(([a, b]) => [
+    station(a),
+    station(b),
+  ]);
   const banners = [
     [banner('中山大学', true), banner('博学审问', false)],
     [banner('中山大学', true), banner('慎思明辨笃行', false)],
   ];
 
   for (let s = 14; s < c.length; s += 25.57) {
-    if ((s > 1675 + c.shift && s < 1712 + c.shift) || (s > 251 && s < 292)) continue;
+    if (breaks.some(([a, b]) => s > a && s < b)) continue;
     const k = c.curve(s);
     if (Math.abs(k) > 0.014) continue;
     const row = Math.round(s / 25.57),
       e = row % 2 ? 1 : -1;
-    const central = s < 143 || s > c.length - 554;
+    const central = s < centralEnd || s > centralStart;
     const v = c.sample(s, e * (4.2 + rand() * 0.21));
     if (clear(v.x, v.z) && within(v.x, v.z) > 4.02) {
-      lamppost(root, v.x, v.z, v.yaw + Math.PI, central || row % 3 === 0 ? banners[row % 2] : null);
+      lamppost(root, v.x, v.z, v.yaw + Math.PI, central && within(v.x, v.z) > 4.18 ? banners[row % 2] : null);
     }
     if (row % 3 === 1) {
       const p = c.sample(s + 3, -e * 5.52);
@@ -253,45 +271,94 @@ export function streets(root, c, within, clear, add) {
         bench(root, p.x, p.z, p.yaw - (e * Math.PI) / 2);
         if (row % 4 === 1) {
           const t = c.sample(s + 4.85, -e * 5.56);
-          if (within(t.x, t.z) > 4.84) bin(root, t.x, t.z, t.yaw - (e * Math.PI) / 2);
+          if (within(t.x, t.z) > 4.84 && clear(t.x, t.z)) bin(root, t.x, t.z, t.yaw - (e * Math.PI) / 2);
         }
       }
     }
   }
-  bikes(root, c, within, clear);
+  bikes(root, c, within, clear, station);
+  // Place notice boards only where both posts and their roof fit on the verge.
+  for (const [s, side, name] of [
+    [48, 1, '校园公告栏'],
+    [196, -1, '康乐园 · 校园文化'],
+    [422, 1, '社团活动'],
+    [672, 1, '校园公告栏'],
+    [787, -1, '体育活动'],
+    [1251, 1, '校园生活'],
+    [1521, 1, '校园公告栏'],
+    [1718 + c.shift, 1, '校园文化'],
+    [end - 121, -1, '学术活动'],
+  ]) {
+    if (s >= end) continue;
+    const q = c.sample(station(s), side * 7.24);
+    const dir = q.yaw + side * (Math.PI / 2 + 0.49);
+    if (
+      [-1.62, 0, 1.62].every((u) => {
+        const x = q.x + u * Math.cos(dir),
+          z = q.z - u * Math.sin(dir);
+        return clear(x, z) && within(x, z) > 5.24;
+      })
+    )
+      noticeBoard(root, q.x, q.z, dir, name);
+  }
+  // Keep the board on a verge, even where the track and the surveyed
+  // footpath separate. Check both ends so the sign cannot straddle a walk.
   for (const [s, a, b] of [
+    [27, '← 惺亭', '博物馆 →'],
     [71, '← 马丁堂', '十友堂 →'],
     [393, '← 怀士堂', '梁銶琚堂 →'],
-    [c.length - 249, '← 北草坪', '岭南路 ↑'],
+    [end - 141, '← 北草坪', '惺亭 ↑'],
+    ...(c.index
+      ? [
+          [608, '← 黑石屋', '康乐路 ↑'],
+          [945, '园东湖 ↑', '英东体育场 →'],
+          [1018, '← 园东湖', '广寒宫 →'],
+          [1356, '← 篮球场', '游泳池 →'],
+          [1646 + c.shift, '← 陈寅恪故居', '格兰堂 →'],
+        ]
+      : []),
   ]) {
-    const p = c.sample(s, 4.94);
-    if (within(p.x, p.z) > 4.67) wayfinder(root, p.x, p.z, p.yaw + Math.PI + 0.46, a, b);
-  }
-  if (c.index) {
-    const p = c.sample(945, 4.98);
-    wayfinder(root, p.x, p.z, p.yaw + Math.PI + 0.366, '园东湖 ↑', '英东体育场 →');
+    const at = station(s);
+    place: for (const offset of [0, 2.7, -2.7, 5.4, -5.4])
+      for (const d of [5.17, 6.73, 8.24, 9.66, 10.87]) {
+        const p = c.sample(at + offset, d);
+        const yaw = p.yaw + Math.PI + 0.412;
+        if (
+          ![-0.64, 0, 0.64].every((u) => {
+            const x = p.x + u * Math.cos(yaw),
+              z = p.z - u * Math.sin(yaw);
+            return within(x, z) > 4.35 && clear(x, z);
+          })
+        )
+          continue;
+        wayfinder(root, draw, p.x, p.z, yaw, a, b);
+        break place;
+      }
   }
   // The walk remains open; these curbside bollards mark only short stretches.
-  for (let s = 0; s < c.length; s += 2.65) {
-    const dist = c.index && s > 580 && s < 1811 + c.shift;
-    if (!(
-      (s > 9 && s < 84) ||
-      (s > 407 && s < 462) ||
-      (dist && s > 784 && s < 932) ||
-      (dist && s > 1304 && s < 1339) ||
-      (s > c.length - 469 && s < c.length - 424)
-    ))
-      continue;
+  const stretches = [
+    [9, 84],
+    [407, 462],
+    [end - 469, end - 424],
+    ...(c.index
+      ? [
+          [784, 932],
+          [1304, 1339],
+        ]
+      : []),
+  ].map(([a, b]) => [station(a), station(b)]);
+  for (let s = 0; s < c.length; s += 3.48) {
+    if (!stretches.some(([a, b]) => s > a && s < b) || Math.abs(c.curve(s)) > 0.013) continue;
     const p = c.sample(s, -3.998);
-    if (within(p.x, p.z) < 3.87) continue;
+    if (within(p.x, p.z) < 3.87 || !clear(p.x, p.z)) continue;
     add('stem', 0x404440, p.x, 0.329, p.z, 0.067, 0.694, 0.067);
     add('stem', 0xb5b4a7, p.x, 0.552, p.z, 0.069, 0.049, 0.069);
   }
-  // Low profile litter and fern beds on the shoulders. Keep the central lawns open.
+  // A few dry leaves collect at the outer edge. Live plants are placed in understory.js.
   for (let s = 0; s < c.length; s += 0.974) {
     const side = rand() > 0.5 ? 1 : -1;
-    const v = c.sample(s, side * (2.11 + 1.47 * rand()));
-    if (rand() < 0.84)
+    const v = c.sample(s, side * (2.61 + 0.97 * rand()));
+    if (rand() < 0.34)
       add(
         'ball',
         [0xc08b40, 0xb07935, 0xb89f54, 0x958342][Math.floor(rand() * 4)],
@@ -303,26 +370,5 @@ export function streets(root, c, within, clear, add) {
         0.08,
         rand() * TAU
       );
-    if (rand() > 0.281 || (s > 414 && s < 552)) continue;
-    const q = c.sample(s, side * (4.94 + rand() * 3.46));
-    if (!clear(q.x, q.z) || within(q.x, q.z) < 4.5) continue;
-    const x = q.x,
-      z = q.z;
-    for (let j = 0; j < 7; j++) {
-      const a = j * 2.46,
-        h = 0.13 + rand() * 0.21;
-      add(
-        'ball',
-        j % 3 === 0 ? 0x76933a : j % 2 ? 0x496d36 : 0x829942,
-        x + Math.sin(a) * rand() * 0.469,
-        h * 0.19 - 0.015,
-        z + Math.cos(a) * rand() * 0.518,
-        0.069,
-        0.033,
-        h,
-        a,
-        -0.63 + rand() * 0.21
-      );
-    }
   }
 }

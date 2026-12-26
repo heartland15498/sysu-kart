@@ -2,7 +2,11 @@
 
 开着卡丁车穿过康乐园。选一只校园猫，在逸仙路发车，沿怀士堂外侧漂移，或从康乐路加速驶向园东湖。
 
-**[下载离线游戏](https://github.com/heartland15498/sysu-kart/releases/download/v0.2.1/sysu-kart.html)**　·　[竞速实机预览](https://github.com/heartland15498/sysu-kart/releases/download/v0.2.1/sysu-kart-preview.mp4)　·　[14 处新旧对比](https://github.com/heartland15498/sysu-kart/releases/download/v0.2.0/sysu-kart-compare.html)　·　[版本说明](https://github.com/heartland15498/sysu-kart/releases/tag/v0.2.1)
+**[下载已发布版 v0.2.1](https://github.com/heartland15498/sysu-kart/releases/download/v0.2.1/sysu-kart.html)**　·　[竞速实机预览](https://github.com/heartland15498/sysu-kart/releases/download/v0.2.1/sysu-kart-preview.mp4)　·　[14 处新旧对比](https://github.com/heartland15498/sysu-kart/releases/download/v0.2.0/sysu-kart-compare.html)　·　[版本说明](https://github.com/heartland15498/sysu-kart/releases/tag/v0.2.1)
+
+源码版已按航拍和校图更新校园布局。赛车与车手的比例保持一致，比赛中的车宽约 0.60 米。出发后在化学南楼前回切，短环穿过中央草坪连续弯，长环沿康乐路经过体育场，再从园东湖三岔口选线。新旧路线分开计时，旧成绩可在设置里查看。
+
+按下方本地开发步骤构建后，打开 `中大飞车.html`，在选车页点击赛道缩略图下的「查看地图」。比赛暂停时也能打开地图，红点显示车手位置。上方下载和视频链接对应较早发布的版本。
 
 ![选车界面，阿橘和绿色卡丁车停在怀士堂南面的校训草坪前](docs/cover.jpg)
 
@@ -15,6 +19,10 @@
 ## 康乐园赛道
 
 两条赛道共用同一份校园场景。短环的选车背景是校训草坪，长环的背景是怀士堂北面双塔。[实景校对记录](docs/campus.md) 整理了各处参考照片、路线的游戏化处理和未核实的地方。
+
+![从惺亭向南望，左侧为马丁堂，右侧为化学南楼和十友堂，怀士堂在中轴南端](docs/axis-aerial.jpg)
+
+地图可按名称定位 74 个地点，放大可看楼号。选择「中轴」核对从博物馆、八角亭、乙丑进士牌坊到惺亭的横路，选择「东区」查看英东体育馆、球场和湖岸。参见[航拍时间和位置校对](docs/aerial.md)。
 
 | 逸仙路 | 惺亭 |
 | :---: | :---: |
@@ -48,12 +56,12 @@
 
 ## 赛道
 
-[交互路线图](docs/circuits.html) 下载后可离线查看，支持切换路线、预览沿途地标和导出地图数据。
+[交互路线图](docs/circuits.html) 下载后可离线查看，支持切换路线、预览沿途地标和导出地图数据。深绿主路和橙色支路取自游戏内实际行车轨迹。拖动平移，滚轮、双指或加减按钮缩放。
 
 | 赛道 | 单圈长度 | 路线特点 |
 | --- | ---: | --- |
-| 怀士堂短环 | 约 1.24 km | 西侧连续弯、怀士堂回头弯、马丁堂与北草坪直道 |
-| 园东湖长环 | 约 2.33 km | 延伸至康乐路、英东体育馆、园东湖与岭南路 |
+| 怀士堂短环 | 约 1.25 km | 草坪西弯、怀士堂回头弯、中央草坪连续弯与北草坪跳台 |
+| 园东湖长环 | 约 2.37 km | 康乐路左右换向、体育场跳台、园东湖三岔口与岭南路回程弯 |
 
 个人兴趣作品，与中山大学官方无关。校园轮廓源自公开地图，赛道对步道和车行路进行了组合、加宽和圆角处理。地标和植被为风格化重建，不可用于导航。
 

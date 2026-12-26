@@ -14,8 +14,9 @@ import {
   decal,
   TAU,
 } from './primitives.js';
-import { softSpot } from './surfaces.js';
+import { kartShadow } from './surfaces.js';
 import { catDriver } from './cats.js';
+import { kartSize } from '../config.js';
 
 const rubber = 0x20212c,
   shadow = 0x171722,
@@ -32,7 +33,7 @@ function wheel(parent, x, z, detail, rimColor) {
     cyl.rotation.z = Math.PI / 2;
     return cyl;
   };
-  ring(rubber, 0.323, 0.33, 0);
+  ring(rubber, kartSize.tireRadius, 0.33, 0);
   ring(0x383844, 0.301, 0.363, 0);
   ring(shadow, 0.256, 0.029, 0.176);
   ring(gold, 0.218, 0.029, 0.187);
@@ -93,7 +94,8 @@ export function kart(parent, def, number, detailed = true) {
   const numbers = String(number).padStart(2, '0');
   const wheels = [],
     jets = [];
-  const contact = decal(root, softSpot(0.84), 0, 0.088, 0, 2.96, 3.49);
+  const contact = decal(root, kartShadow(), 0, 0.088, 0, 2.96, 3.49);
+  contact.name = '车底投影';
   contact.material.depthWrite = false;
   contact.material.alphaTest = 0.003;
   block(fixed, shadow, 0, 0.241, 0, 1.38, 0.196, 2.06, 0.074);
@@ -235,8 +237,14 @@ export function kart(parent, def, number, detailed = true) {
     chassis.rotation.z = turn * 0.043 + Math.sin(time * 15.1) * 0.005 * (v / 30);
     const rebound = k.landing ? -Math.sin((k.landing / 0.23) * 2 * Math.PI) * k.landing * 0.34 : 0;
     suspension.position.y = 0;
-    suspension.rotation.x = k.pitch || 0;
-    contact.material.opacity = 1 - Math.min(0.72, suspension.position.y * 0.39);
+    const lift = k.clearance || 0;
+    const pitch = k.pitch || 0;
+    suspension.rotation.x = pitch;
+    contact.visible = !k.rescue && !k.ghost;
+    contact.position.y = 0.088 - lift / root.scale.y;
+    contact.rotation.x = -Math.PI / 2 + pitch;
+    contact.scale.setScalar(1 + Math.min(0.34, lift * 0.13));
+    contact.material.opacity = 1 / (1 + lift * 1.2);
     chassis.position.y = Math.sin(time * 22) * (idle ? 0.003 : 0.003 + (0.012 * v) / 32) + rebound;
     chassis.rotation.x = k.energy?.left > 0 ? -0.053 : 0;
     driver.update(time, turn, k.energy?.left > 0, idle, victory);
@@ -248,7 +256,8 @@ export function kart(parent, def, number, detailed = true) {
     bubble.rotation.y = time * 0.65;
     ring.visible = k.wave > 0;
     if (ring.visible) {
-      ring.scale.setScalar(1 + (0.68 - k.wave) * 26.47);
+      // The bell covers 12 world metres regardless of the vehicle size.
+      ring.scale.setScalar((0.72 + (1 - (k.wave * 81) / 55) * 11.28) / root.scale.x);
       ring.material.opacity = k.wave;
     }
     for (const jet of jets) {
@@ -319,5 +328,5 @@ export function kart(parent, def, number, detailed = true) {
   }
   bus.visible = leaves.visible = arc.visible = splash.visible = false;
   update({}, 0);
-  return { root, chassis, suspension, update, driver, bubbleEffect };
+  return { root, chassis, suspension, update, driver, bubbleEffect, contact };
 }

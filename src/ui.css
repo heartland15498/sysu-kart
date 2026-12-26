@@ -240,11 +240,37 @@ h1::after {
   gap: 0.85em;
   text-align: left;
 }
-#courseMap {
-  width: 6.4em;
-  height: 5.33em;
-  display: block;
+#openAtlas {
+  flex-direction: column;
   flex: none;
+  align-self: center;
+  width: 6.35em;
+  height: 5.43em;
+  margin-right: 0.88em;
+  gap: 0;
+  background: #002c2e70;
+  border-radius: 0.72em;
+}
+#openAtlas span {
+  font-size: 0.71em;
+  color: var(--lime);
+  font-weight: 800;
+  line-height: 1.16;
+}
+#openAtlas:hover {
+  background: #001f2596;
+}
+#courseMap {
+  width: 4.88em;
+  height: 4.07em;
+  display: block;
+}
+#pausedAtlas {
+  float: right;
+  color: var(--lime);
+  font-weight: 800;
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
 }
 #course small {
   display: block;
@@ -917,13 +943,14 @@ footer {
   .step {
     width: 3.1em;
   }
-  #course {
-    justify-content: center;
-    gap: 1.6em;
+  #openAtlas {
+    width: 5.85em;
+    height: 4.75em;
+    margin-right: 1em;
   }
   #courseMap {
-    width: 5.85em;
-    height: 4.875em;
+    width: 4.26em;
+    height: 3.55em;
   }
   #course b {
     font-size: 1.35em;
